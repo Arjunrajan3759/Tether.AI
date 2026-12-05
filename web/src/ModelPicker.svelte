@@ -1,5 +1,6 @@
 <script>
   import { tick } from 'svelte'
+  import Icon from './Icon.svelte'
   let { models = [], value = '', disabled = false, onchange } = $props()
   let open = $state(false)
   let active = $state(0)
@@ -30,7 +31,7 @@
 <div class="model-picker">
   <span class="model-label" id="model-label">Model</span>
   <button type="button" class="model-trigger" bind:this={trigger} aria-label="Model" aria-haspopup="listbox" aria-expanded={open} aria-controls="model-options" {disabled} onclick={() => open ? open = false : show()} onkeydown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show() } }}>
-    <span>{selected ? `${selected.name} · ${selected.provider}` : value ? `${value} (unavailable)` : 'Choose a local model'}</span><span aria-hidden="true">⌄</span>
+    <span class="model-selection">{#if selected}<span class="model-name">{selected.name}</span><span class="model-provider">{selected.provider}</span>{:else}{value ? `${value} (unavailable)` : 'Choose a local model'}{/if}</span><Icon name="chevron" size={14} />
   </button>
   {#if open}
     <div class="model-options" id="model-options" role="listbox" aria-labelledby="model-label" aria-activedescendant={`model-option-${active}`} tabindex="-1" bind:this={list} onkeydown={keydown}>
