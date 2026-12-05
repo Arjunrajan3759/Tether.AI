@@ -4,6 +4,25 @@
   import ToolCall from './ToolCall.svelte'
   import MessageContent from './MessageContent.svelte'
   import ModelPicker from './ModelPicker.svelte'
+  import Icon from './Icon.svelte'
+
+  let drawerOpen = $state(false), drawerToggle, sidebar
+  const historyGroups = $derived([
+    { label: 'Today', items: conversations.filter(item => new Date(item.updated_at).toDateString() === new Date().toDateString()) },
+    { label: 'Earlier', items: conversations.filter(item => new Date(item.updated_at).toDateString() !== new Date().toDateString()) },
+  ])
+  function closeDrawer() { drawerOpen = false; tick().then(() => drawerToggle?.focus()) }
+  async function openDrawer() { drawerOpen = true; await tick(); sidebar?.querySelector('button')?.focus() }
+  function drawerKeyboard(event) {
+    if (!drawerOpen) return
+    if (event.key === 'Escape') { event.preventDefault(); closeDrawer() }
+    if (event.key === 'Tab') {
+      const targets = [...sidebar.querySelectorAll('a, button:not(:disabled)')].filter(item => item.getClientRects().length)
+      const first = targets[0], last = targets.at(-1)
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+    }
+  }
 
   let models = $state([]), providerStatus = $state([]), conversations = $state([])
   let current = $state(null), selectedModel = $state(''), freshDraft = $state('')
@@ -197,34 +216,37 @@
 </script>
 
 <svelte:head><title>Tether.AI · Local chat</title></svelte:head>
+<svelte:window onkeydown={drawerKeyboard} onresize={() => { if (window.innerWidth >= 760) drawerOpen = false }} />
 
 <div class="workspace">
-  <aside aria-label="Chat sidebar">
-    <a class="brand" href="/" aria-label="Tether.AI home"><span class="brand-mark" aria-hidden="true">t.</span>Tether<span class="brand-suffix">.AI</span></a>
-    <p class="eyebrow">YOUR LOCAL WORKSPACE</p>
-    <button class="new-chat" onclick={newConversation} disabled={loading || clearing}>+ New chat</button>
+  {#if drawerOpen}<button class="drawer-backdrop" aria-label="Close sidebar" tabindex="-1" onclick={closeDrawer}></button>{/if}
+  <aside aria-label="Chat sidebar" id="chat-sidebar" class:drawer-open={drawerOpen} bind:this={sidebar}>
+    <div class="brand-row"><a class="brand" href="/" aria-label="Tether.AI home"><span class="brand-mark" aria-hidden="true">t</span><span class="wordmark">Tether</span></a><button class="drawer-close icon-button" aria-label="Close chat sidebar" onclick={closeDrawer}><Icon name="close" /></button></div>
+    <button class="new-chat" aria-label="+ New chat" onclick={() => { newConversation(); if (drawerOpen) closeDrawer() }} disabled={loading || clearing}><Icon name="plus" size={16} />New chat</button>
     <nav aria-label="Conversations">
-      <h2>Conversations <span>{conversations.length}</span></h2>
       {#if loading}<p class="muted">Loading history…</p>{/if}
-      {#each conversations as item (item.id)}
+      {#each historyGroups as group (group.label)}
+      {#if group.items.length}<h2 class="history-label">{group.label}</h2>{/if}
+      {#each group.items as item (item.id)}
         <div class="conversation-row">
-          <button class:active={current?.id === item.id} class="conversation" aria-current={current?.id === item.id ? 'page' : undefined} onclick={() => openConversation(item.id)} disabled={clearing}>
+          <button class:active={current?.id === item.id} class="conversation" title={`${item.title || 'New chat'} — ${item.model_id}`} aria-current={current?.id === item.id ? 'page' : undefined} onclick={() => { openConversation(item.id); if (drawerOpen) closeDrawer() }} disabled={clearing}>
             <span title={item.title || 'New chat'}>{item.title || 'New chat'}</span><small title={item.model_id}>{item.model_id}</small>
             {#if sessions[item.id]?.streaming}<span class="chat-activity">Responding…</span>{/if}
           </button>
-          <button class="delete-chat" aria-label={`Delete ${item.title || 'New chat'}`} title="Delete chat" onclick={() => askDelete(item)} disabled={clearing}>×</button>
+          <button class="delete-chat" aria-label={`Delete ${item.title || 'New chat'}`} title="Delete chat" onclick={() => askDelete(item)} disabled={clearing}><Icon name="trash" size={15} /></button>
         </div>
-      {:else}{#if !loading}<p class="muted">Your conversations will appear here.</p>{/if}{/each}
+      {/each}{/each}
+      {#if !loading && !conversations.length}<p class="muted history-empty">Your conversations will appear here.</p>{/if}
     </nav>
-    <button class="clear-chats" onclick={() => askDelete()} disabled={loading || clearing || !conversations.length}>Clear all chats</button>
+    <button class="clear-chats" onclick={() => askDelete()} disabled={loading || clearing || !conversations.length}><Icon name="trash" size={15} />Clear all chats</button>
     <section class="providers" aria-label="Provider status">
-      <h2>Providers <button class="text-button" onclick={refreshModels} disabled={loading || clearing} aria-label="Refresh models">Refresh</button></h2>
+      <h2 class="sr-only">Providers</h2><button class="text-button icon-button refresh-models" onclick={refreshModels} disabled={loading || clearing} aria-label="Refresh models" title="Refresh models"><Icon name="refresh" size={16} /></button>
       {#each providerStatus as provider (provider.name)}<p><span class="status-dot" class:available={provider.ok} aria-hidden="true"></span><span>{provider.name}</span><small title={provider.error || ''}>{provider.ok ? 'Ready' : 'Unavailable'}</small></p>{/each}
     </section>
-    <p class="local-note">Your conversations stay on this device.</p>
   </aside>
-  <main>
+  <main inert={drawerOpen}>
     <header>
+      <button class="drawer-toggle icon-button" bind:this={drawerToggle} aria-label="Open chat sidebar" aria-controls="chat-sidebar" aria-expanded={drawerOpen} onclick={openDrawer}><Icon name="menu" /></button>
       <ModelPicker {models} value={selectedModel} disabled={loading || working || clearing} onchange={changeModel} />
       <div class="header-actions">
         {#if developerMode}<span class="dev-badge" role="status" aria-label="Developer mode">Dev mode</span>{/if}
