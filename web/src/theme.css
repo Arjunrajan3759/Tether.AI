@@ -1,0 +1,3 @@
+.theme-toggle { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--active); }
+.theme-toggle button { display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; padding: 0; border: 0; border-radius: 9px; color: var(--muted); background: transparent; }
+.theme-toggle [aria-pressed=true] { background: var(--card); color: var(--text); box-shadow: 0 1px 4px var(--shadow); }
