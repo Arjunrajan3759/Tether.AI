@@ -1,3 +1,4 @@
+import { selectModel } from './helpers.js'
 import { test, expect, chromium } from '@playwright/test'
 import http from 'node:http'
 import net from 'node:net'
@@ -124,7 +125,7 @@ test('native window loads chat, saves theme/history across relaunch, and close s
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-  await page.getByLabel('Model', { exact: true }).selectOption('fixture/native-echo')
+  await selectModel(page, 'fixture/native-echo')
   await page.getByLabel('Message', { exact: true }).fill('Hello native app')
   await page.getByRole('button', { name: 'Send', exact: false }).click()
   await expect(page.getByRole('article', { name: 'assistant message' })).toContainText('Hello from the native app')
@@ -133,6 +134,8 @@ test('native window loads chat, saves theme/history across relaunch, and close s
   await closeNative(page)
   page = await launch()
   await expect(page.getByRole('button', { name: 'Dark mode', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Hello native app fixture/native-echo', exact: true }).click()
   await expect(page.getByRole('article', { name: 'assistant message' })).toContainText('Hello from the native app')
   await closeNative(page)
   expect(errors).toEqual([])
@@ -160,7 +163,7 @@ test('managed Ollama chat shuts down its private daemon and model runner with th
   const model = models.models.find(item => item.provider === 'ollama')
   expect(model).toBeTruthy()
   const created = page.waitForResponse(response => response.url() === `http://${apiAddress}/api/conversations` && response.request().method() === 'POST')
-  await page.getByLabel('Model', { exact: true }).selectOption(model.id)
+  await selectModel(page, model.id)
   await created
   await expect(page.getByRole('article', { name: 'assistant message' })).toHaveCount(0)
   await expect(page.getByLabel('Message', { exact: true })).toBeEnabled()
@@ -179,17 +182,14 @@ test('closing during generation cancels inference, saves partial history and rem
   test.setTimeout(90000)
   let page = await launch()
   const created = page.waitForResponse(response => response.url() === `http://${apiAddress}/api/conversations` && response.request().method() === 'POST')
-  // The previous managed test selected Ollama; switch to the controlled provider.
-  if (await page.getByLabel('Model', { exact: true }).inputValue() !== 'fixture/native-echo') {
-    await page.getByLabel('Model', { exact: true }).selectOption('fixture/native-echo')
-  } else await page.getByRole('button', { name: '+ New chat', exact: true }).click()
-  await created
+  await selectModel(page, 'fixture/native-echo')
+  const conversation = await (await created).json()
   await expect(page.getByRole('article', { name: 'assistant message' })).toHaveCount(0)
   await expect(page.getByLabel('Message', { exact: true })).toBeEnabled()
   await page.getByLabel('Message', { exact: true }).fill('keep streaming')
   await page.getByRole('button', { name: 'Send', exact: false }).click()
   await expect(page.getByRole('article', { name: 'assistant message' })).toContainText('Working')
-  const id = await page.evaluate(() => localStorage.getItem('tether.conversation'))
+  const id = conversation.id
   await closeNative(page)
   expect(cancelledStreams).toBeGreaterThan(0)
   page = await launch()
