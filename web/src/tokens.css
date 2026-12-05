@@ -1,0 +1,26 @@
+/* Bundled Latin subsets from the supplied reference; licenses: public/fonts/OFL.txt.
+   Other scripts use the platform fallback. No remote font requests. */
+@font-face { font-family: Inter; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/Inter-Latin.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 800; font-display: swap; src: url('/fonts/JetBrainsMono-Latin.woff2') format('woff2'); }
+:root {
+  font-family: Inter, system-ui, sans-serif; font-synthesis: none; color-scheme: light;
+  --bg: #FBFAF7; --side: #F4F2ED; --text: #2B2A27; --text2: #4A4741;
+  --muted: #6B675F; --hover: #EAE7E0; --active: #E6E3DA; --line: #DDD9D0;
+  --line2: #E3DFD6; --bubble: #EFECE4; --code: #F1EFE9; --codeText: #3B3934;
+  --card: #FFFFFF; --accent: #4F7A6A; --onAccent: #FFFFFF; --shadow: rgba(60,50,30,0.06);
+  /* Compatibility names keep existing components on the same palette. */
+  --surface: var(--card); --sidebar: var(--side); --on-accent: var(--onAccent);
+  --accent-hover: var(--accent); --border: var(--line); --strong-border: var(--line2);
+  --selected: var(--active); --tool-bg: var(--code); --divider: var(--line2);
+  --warning: var(--text2); --error-bg: var(--bubble); --error-text: var(--text);
+  --error-border: var(--line); --success: var(--accent); --offline: var(--muted); --focus: var(--accent);
+  --backdrop: rgba(0,0,0,0.35);
+  color: var(--text); background: var(--bg);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1B1D1C; --side: #151716; --text: #E8E6E1; --text2: #C9C6BF;
+  --muted: #A09C94; --hover: #242726; --active: #2D3130; --line: #363A38;
+  --line2: #363A38; --bubble: #272B29; --code: #232726; --codeText: #D8D5CE;
+  --card: #232625; --accent: #8DBBA9; --onAccent: #12201B; --shadow: rgba(0,0,0,0.35);
+}
