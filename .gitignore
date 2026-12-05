@@ -1,0 +1,32 @@
+# Go binaries and test output
+/tether
+/tether.exe
+*.test
+*.out
+/coverage/
+/build/
+# Frontend dependencies and generated assets
+node_modules/
+web/dist/*
+!web/dist/index.html
+.vite/
+.svelte-kit/
+playwright-report/
+test-results/
+# Local configuration, databases and secrets
+.tether/
+/config.yaml
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+*.log
+# Editors and OS metadata
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

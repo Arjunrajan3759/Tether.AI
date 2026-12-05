@@ -1,0 +1,8 @@
+name: example-echo
+description: Echo text supplied by the user.
+version: 0.1.0
+trigger: /echo
+system: |
+  When asked to echo, repeat the user's supplied text verbatim.
+runner: none
+enabled: true

@@ -1,0 +1,212 @@
+import { test, expect } from '@playwright/test'
+import http from 'node:http'
+import net from 'node:net'
+import { mkdtemp, writeFile, mkdir, rm, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve, sep, basename } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { execFileSync, spawn } from 'node:child_process'
+
+const repo = fileURLToPath(new URL('../../', import.meta.url))
+let root, provider, processHandle, origin, output = ''
+const upstreamRequests = []
+
+test.beforeAll(async () => {
+  test.setTimeout(60000)
+  root = await mkdtemp(join(tmpdir(), 'tether-e2e-'))
+  const binary = join(root, process.platform === 'win32' ? 'tether.exe' : 'tether')
+  execFileSync(process.env.GO || 'go', ['build', '-o', binary, './cmd/tether'], {
+    cwd: repo, env: { ...process.env, CGO_ENABLED: '0' }, timeout: 45000,
+  })
+  provider = http.createServer(async (request, response) => {
+    if (request.url === '/v1/models') {
+      response.setHeader('Content-Type', 'application/json')
+      response.end(JSON.stringify({ data: [{ id: 'echo-a' }, { id: 'echo-b' }] }))
+      return
+    }
+    if (request.url !== '/v1/chat/completions') { response.writeHead(503); response.end(); return }
+    let body = ''
+    for await (const chunk of request) body += chunk
+    const payload = JSON.parse(body)
+    upstreamRequests.push(payload)
+    const text = payload.messages.at(-1).content
+    if (text === 'trigger error') { response.writeHead(500); response.end(); return }
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    if (text === 'request a tool' && payload.tools?.length) {
+      const frame = tool => response.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [tool] } }] })}\n\n`)
+      frame({ index: 0, id: 'call_browser', type: 'function', function: { name: 'echo_text', arguments: '{"text":' } })
+      const timer = setTimeout(() => {
+        frame({ index: 0, function: { arguments: '"hello"}' } })
+        response.end('data: [DONE]\n\n')
+      }, 600)
+      response.on('close', () => clearTimeout(timer))
+      return
+    }
+    const token = content => response.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
+    token(text === 'stop please' ? 'Partial text' : 'Hello')
+    if (text === 'stop please') return
+    const timer = setTimeout(() => { token(' world'); response.end('data: [DONE]\n\n') }, 1000)
+    response.on('close', () => clearTimeout(timer))
+  })
+  await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve))
+  const endpoint = `http://127.0.0.1:${provider.address().port}`
+  const home = join(root, 'home')
+  await mkdir(home)
+  await writeFile(join(home, 'config.yaml'), `tool_support:\n  fixture/echo-a: true\nproviders:\n  ollama: ""\n  lmstudio: ""\n  llamacpp: ""\n  localai: ""\n  textgen: ""\n  koboldcpp: ""\n  tabbyapi: ""\n  custom:\n    - name: fixture\n      url: ${endpoint}\n    - name: offline\n      url: ${endpoint}/offline\n`)
+  await mkdir(join(home, 'skills', 'example-echo'), { recursive: true })
+  await writeFile(join(home, 'skills', 'example-echo', 'skill.yaml'), await readFile(join(repo, 'skills', 'example-echo', 'skill.yaml')))
+  await mkdir(join(home, 'skills', 'tool-preview'))
+  await writeFile(join(home, 'skills', 'tool-preview', 'skill.yaml'), 'name: tool-preview\ndescription: Preview tool requests\ntools:\n  - name: echo_text\n    description: Echo text\n    parameters:\n      type: object\n      properties:\n        text:\n          type: string\nrunner: none\n')
+  const listener = net.createServer()
+  await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve))
+  const address = `127.0.0.1:${listener.address().port}`
+  await new Promise(resolve => listener.close(resolve))
+  origin = `http://${address}`
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('TETHER_')))
+  processHandle = spawn(binary, ['--listen', address], { cwd: root, env: { ...env, TETHER_HOME: home, TETHER_DEV: '0' }, windowsHide: true })
+  processHandle.stdout.on('data', chunk => { output += chunk })
+  processHandle.stderr.on('data', chunk => { output += chunk })
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try { if ((await fetch(`${origin}/api/health`)).ok) return } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  throw new Error(`Tether did not become ready: ${output}`)
+})
+
+test.afterAll(async () => {
+  if (processHandle && processHandle.exitCode === null) {
+    const exited = new Promise(resolve => processHandle.once('exit', resolve))
+    processHandle.kill()
+    await exited
+  }
+  if (provider) { provider.closeAllConnections(); await new Promise(resolve => provider.close(resolve)) }
+  // Recursive cleanup is restricted to this test's verified temporary directory.
+  if (root && resolve(root).startsWith(resolve(tmpdir()) + sep) && basename(root).startsWith('tether-e2e-')) {
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
+test('5.1–5.6: models, selection, incremental chat, switching, refresh and origin isolation', async ({ page }) => {
+  const network = []
+  const errors = []
+  page.on('request', request => network.push(request.url()))
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(origin)
+  await expect(page.getByRole('option', { name: 'echo-a · fixture' })).toHaveCount(1)
+  await expect(page.getByRole('region', { name: 'Provider status' }).getByText('Ready', { exact: true })).toBeVisible()
+  await expect(page.getByText('Unavailable', { exact: true })).toBeVisible()
+  const created = page.waitForResponse(response => response.url() === `${origin}/api/conversations` && response.request().method() === 'POST')
+  await page.getByLabel('Model', { exact: true }).selectOption('fixture/echo-a')
+  const first = await (await created).json()
+  expect(first.title).toBe('New chat')
+  await expect(page.getByLabel('Message', { exact: true })).toBeEnabled()
+  await page.getByLabel('Message', { exact: true }).fill('hello')
+  await page.getByRole('button', { name: 'Send', exact: false }).click()
+  const assistant = page.getByRole('article', { name: 'assistant message' })
+  await expect(assistant.getByText('Hello', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop response' })).toBeVisible()
+  await expect(assistant.getByText('Hello world', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop response' })).toHaveCount(0)
+  const titledChat = page.getByRole('navigation', { name: 'Conversations' }).getByRole('button', { name: 'hello fixture/echo-a', exact: true })
+  await expect(titledChat.locator('span')).toHaveText('hello')
+  await expect(titledChat.locator('small')).toHaveText('fixture/echo-a')
+  expect(upstreamRequests.at(-1).model).toBe('echo-a')
+  expect(upstreamRequests.at(-1).messages.filter(message => message.role === 'system')).toEqual([])
+  await page.reload()
+  await expect(page.getByRole('article', { name: 'user message' }).getByText('hello', { exact: true })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'assistant message' }).getByText('Hello world', { exact: true })).toBeVisible()
+  const switched = page.waitForResponse(response => response.url() === `${origin}/api/conversations` && response.request().method() === 'POST')
+  await page.getByLabel('Model', { exact: true }).selectOption('fixture/echo-b')
+  const second = await (await switched).json()
+  expect(second.id).not.toBe(first.id)
+  expect(second.model_id).toBe('fixture/echo-b')
+  await expect(page.getByRole('navigation', { name: 'Conversations' }).getByRole('button')).toHaveCount(2)
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await page.getByRole('button', { name: 'hello fixture/echo-a', exact: true }).click()
+  await expect(assistant.getByText('Hello world', { exact: true })).toBeVisible()
+  expect((await (await page.request.get(`${origin}/api/conversations/${first.id}`)).json()).conversation.model_id).toBe('fixture/echo-a')
+  expect(network.filter(url => new URL(url).origin !== origin)).toEqual([])
+  expect(errors).toEqual([])
+  await page.screenshot({ path: join(repo, '.tether', 'phase5-chat.png'), fullPage: true })
+})
+
+test('theme follows system initially, toggles by keyboard and persists across refresh', async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: 'dark' })
+  const page = await context.newPage()
+  try {
+    await page.goto(origin)
+    const toggle = page.getByRole('button', { name: 'Dark mode', exact: true })
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.screenshot({ path: join(repo, '.tether', 'theme-dark.png'), fullPage: true })
+    await toggle.focus()
+    await page.keyboard.press('Space')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await page.reload()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await page.screenshot({ path: join(repo, '.tether', 'theme-light.png'), fullPage: true })
+    expect(await page.evaluate(() => localStorage.getItem('tether.theme'))).toBe('light')
+  } finally { await context.close() }
+})
+
+test('provider failure and stopped responses retain usable persisted history', async ({ page }) => {
+  await page.goto(origin)
+  await page.getByLabel('Model', { exact: true }).selectOption('fixture/echo-a')
+  const input = page.getByLabel('Message', { exact: true })
+  await expect(input).toBeEnabled()
+  await input.fill('trigger error')
+  await page.getByRole('button', { name: 'Send', exact: false }).click()
+  await expect(page.getByRole('alert')).toContainText('HTTP 500')
+  await expect(input).toBeEnabled()
+  await input.fill('stop please')
+  await page.getByRole('button', { name: 'Send', exact: false }).click()
+  await expect(page.getByText('Partial text', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Stop response' }).click()
+  await expect(input).toBeEnabled()
+  expect(upstreamRequests.at(-1).messages.some(message => message.role === 'system' && message.content.includes('repeat'))).toBe(false)
+  await page.reload()
+  await expect(page.getByText('Partial text', { exact: true })).toBeVisible()
+  await expect(page.getByText('Incomplete response', { exact: true })).toHaveCount(2)
+})
+
+test('7.2–7.5: slash interception, visible tool requests/results, durable refresh and unknown-capability fallback', async ({ page }) => {
+  const network = []
+  const errors = []
+  page.on('request', request => network.push(request.url()))
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(origin)
+  await page.getByLabel('Model', { exact: true }).selectOption('fixture/echo-a')
+  const input = page.getByLabel('Message', { exact: true })
+  await expect(input).toBeEnabled()
+  await input.fill('/echo hello')
+  await page.getByRole('button', { name: 'Send', exact: false }).click()
+  await expect(page.getByRole('article', { name: 'assistant message' }).getByText('Hello world', { exact: true })).toBeVisible()
+  await expect(input).toBeEnabled()
+  expect(upstreamRequests.at(-1).messages.at(-1).content).toBe('hello')
+  expect(upstreamRequests.at(-1).messages.some(message => message.role === 'system' && message.content.includes('invoked skill'))).toBe(true)
+  expect(upstreamRequests.at(-1).tools[0].type).toBe('function')
+  expect(upstreamRequests.at(-1).tools[0].function.name).toBe('echo_text')
+  await input.fill('request a tool')
+  await page.getByRole('button', { name: 'Send', exact: false }).click()
+  const call = page.getByRole('region', { name: 'Tool call echo_text' })
+  await expect(call).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop response' })).toBeVisible()
+  await expect(call.locator('pre')).toContainText('hello')
+  await expect(page.getByRole('article', { name: 'tool message' })).toContainText('Tool execution is not enabled in this version.')
+  await expect(input).toBeEnabled()
+  await page.reload()
+  await expect(call.locator('pre')).toContainText('hello')
+  await expect(page.getByRole('article', { name: 'tool message' })).toContainText('Tool execution is not enabled in this version.')
+  await page.screenshot({ path: join(repo, '.tether', 'phase7-tools.png'), fullPage: true })
+  await page.getByLabel('Model', { exact: true }).selectOption('fixture/echo-b')
+  await expect(input).toBeEnabled()
+  await input.fill('request a tool')
+  await page.getByRole('button', { name: 'Send', exact: false }).click()
+  await expect(page.getByRole('article', { name: 'assistant message' }).getByText('Hello world', { exact: true })).toBeVisible()
+  await expect(input).toBeEnabled()
+  expect(upstreamRequests.at(-1).tools).toBeUndefined()
+  await expect(page.getByRole('region', { name: 'Tool call echo_text' })).toHaveCount(0)
+  expect(network.filter(url => new URL(url).origin !== origin)).toEqual([])
+  expect(errors).toEqual([])
+})

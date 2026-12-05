@@ -1,0 +1,34 @@
+# Precedence: CLI --dev/--listen > TETHER_DEV/TETHER_LISTEN > YAML > defaults.
+# TETHER_HOME selects the application home; --config overrides only the config file.
+# Portable mode: set TETHER_HOME to the executable directory (absolute recommended).
+# Relative overrides use the working directory. Data/skills/logs derive from home;
+# there is no separate data_dir key or TETHER_DATA_DIR environment override.
+# Unknown YAML keys are ignored; invalid known values return explicit errors.
+listen: 127.0.0.1:8080
+dev: false
+# Optional live Vite origin for --dev; empty uses http://127.0.0.1:5173.
+# Ignored in production. This never changes the data home or API behavior.
+# dev_frontend: http://127.0.0.1:5173
+discovery_timeout: 1500ms
+# Unknown tool support is disabled. Optional per-model overrides take precedence
+# over capabilities reported by discovery; false explicitly disables support.
+# tool_support:
+#   "my-local-server/model-id": true
+providers:
+  ollama: http://127.0.0.1:11434
+  lmstudio: http://127.0.0.1:1234
+  llamacpp: http://127.0.0.1:8080
+  localai: http://127.0.0.1:8080
+  textgen: http://127.0.0.1:5000
+  koboldcpp: http://127.0.0.1:5001
+  tabbyapi: http://127.0.0.1:5000
+  # Set any built-in URL to "" to disable its discovery.
+  # Shared default ports do not identify the running provider. Disable unused
+  # entries or assign distinct URLs; move Tether's listen port if 8080 is occupied.
+  custom: []
+  # custom:
+  #   - name: my-local-server
+  #     url: http://127.0.0.1:9000/v1
+skills:
+  # Future runners inherit process privileges and are disabled by default.
+  runners_enabled: false
