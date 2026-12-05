@@ -3,6 +3,18 @@
 
 ## Onyx branding and theme verification — 2026-12-06
 
+Installed-command follow-up: the per-user Tether.cmd still pointed to the old
+installed executable after preview validation. The installed executable is now
+rebuilt with the current embedded assets and the existing desktop/managed-Ollama
+defaults. The launcher and its selected data home were preserved byte-for-byte.
+Before replacement, the executable, launcher and complete selected home were
+backed up under .tether/installed-onyx-backup-ac34466020ef46cfaf4dbcb5fee92624.
+Running the bare `Tether` command from a separate temporary directory opened the
+new SVG/neutral palette in both themes. The normal schema 2-to-3 upgrade preserved
+all conversation/message row hashes (one chat, two messages); config was unchanged.
+Verification and screenshots are in that backup directory's verification.json,
+installed-light.png and installed-dark.png. The installed app was left open.
+
 The supplied tether-logo-lockup-inverted.svg is bundled byte-for-byte unchanged
 and replaces the sidebar text mark and empty-state mark. Its artwork adapts via
 CSS inversion/blending, with a matching monochrome favicon. All semantic theme
