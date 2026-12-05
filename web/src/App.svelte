@@ -259,7 +259,7 @@
     {#if error || active?.error}<div class="error" role="alert">{error || active.error}</div>{/if}
     <div class="messages" role="log" aria-label="Conversation messages" bind:this={log} onscroll={() => { followOutput = log.scrollHeight - log.scrollTop - log.clientHeight < 100 }}>
       {#if !messages.length}
-        <div class="empty-state"><div class="empty-mark" aria-hidden="true">t.</div><p class="eyebrow">A DIRECT LINE TO YOUR MODELS</p><h1>A little closer.<br />A lot more local.</h1><p>{selectedModel ? 'A fresh conversation. What’s on your mind?' : 'Choose a model above to start a conversation.'}</p>{#if !loading && !models.length}<p class="muted">Start a local model provider, then refresh models.</p>{/if}</div>
+        <div class="empty-state"><div class="empty-mark" aria-hidden="true">t</div><p class="eyebrow">A direct line to your models</p><h1>A little closer.<br />A lot more local.</h1><p>{selectedModel ? 'A fresh conversation. What’s on your mind?' : 'Choose a model above to start a conversation.'}</p>{#if !loading && !models.length}<p class="muted">Start a local model provider, then refresh models.</p>{/if}</div>
       {/if}
       {#each messages as message (message.id)}
         <article class:user={message.role === 'user'} aria-label={`${message.role} message`}>

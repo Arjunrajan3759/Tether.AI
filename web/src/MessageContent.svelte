@@ -1,5 +1,6 @@
 <script>
   import { onDestroy } from 'svelte'
+  import Icon from './Icon.svelte'
   import { marked } from 'marked'
   import DOMPurify from 'dompurify'
   import CodeBlock from './CodeBlock.svelte'
@@ -42,5 +43,5 @@
     {#if part.type === 'code'}<CodeBlock code={part.code} language={part.language} />
     {:else}<div class="markdown-content">{@html part.html}</div>{/if}
   {/each}
-  {#if content}<button type="button" class="copy-button copy-response" aria-label="Copy response" onclick={copy}><span aria-live="polite">{status || 'Copy response'}</span></button>{/if}
+  {#if content}<button type="button" class="copy-button copy-response" aria-label="Copy response" onclick={copy}><Icon name="copy" size={15} /><span aria-live="polite">{status || 'Copy response'}</span></button>{/if}
 </div>

@@ -1,5 +1,6 @@
 <script>
   import { onDestroy } from 'svelte'
+  import Icon from './Icon.svelte'
   import hljs from 'highlight.js/lib/core'
   import cpp from 'highlight.js/lib/languages/cpp'
   import rust from 'highlight.js/lib/languages/rust'
@@ -34,6 +35,6 @@
 </script>
 
 <section class="code-block" aria-label={`${label} code block`}>
-  <div class="code-toolbar"><span>{label}</span><button type="button" class="copy-button" aria-label={`Copy ${label} code`} onclick={copy}><span aria-live="polite">{status || 'Copy'}</span></button></div>
+  <div class="code-toolbar"><span>{label}</span><button type="button" class="copy-button" aria-label={`Copy ${label} code`} onclick={copy}><Icon name="copy" size={15} /><span aria-live="polite">{status || 'Copy'}</span></button></div>
   <pre><code>{#if highlighted !== null}{@html highlighted}{:else}{code}{/if}</code></pre>
 </section>

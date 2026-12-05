@@ -15,12 +15,12 @@
 </section>
 
 <style>
-  .tool-call { margin-top: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--tool-bg); }
+  .tool-call { margin-top: 14px; padding: 16px 20px; border: 0; border-radius: 14px; background: var(--code); }
   .tool-call > div { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
-  span, summary, small { color: var(--muted); font-size: 11px; }
-  code { font-size: 12px; color: var(--accent); overflow-wrap: anywhere; }
+  span, summary, small { color: var(--muted); font-size: 12px; }
+  code { font-size: 13px; color: var(--codeText); overflow-wrap: anywhere; }
   details { margin-top: 12px; }
-  summary { cursor: pointer; }
-  pre { font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 0; }
+  summary { cursor: pointer; min-height: 44px; padding: 12px 0; }
+  pre { font-size: 13px; line-height: 1.7; white-space: pre; overflow: auto; margin: 0; }
   small { display: block; margin-top: 10px; }
 </style>
