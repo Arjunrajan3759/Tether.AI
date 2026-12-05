@@ -1,0 +1,11 @@
+.composer-area { flex-shrink: 0; padding: 0 24px 20px; width: 100%; }
+.composer { display: flex; align-items: flex-end; gap: 12px; max-width: 700px; margin: 0 auto; border: 1px solid var(--line2); border-radius: 20px; padding: 14px 14px 12px 20px; background: var(--card); box-shadow: 0 4px 24px var(--shadow); }
+textarea { display: block; flex: 1; min-width: 0; width: 100%; resize: vertical; min-height: 52px; max-height: min(220px, 35dvh); border: 0; color: var(--text); background: transparent; font-size: 15px; line-height: 1.6; padding: 0; border-radius: 4px; }
+@supports (field-sizing: content) { textarea { field-sizing: content; } }
+textarea:focus-visible { outline-offset: 4px; }
+textarea::placeholder { color: var(--muted); opacity: 1; }
+.composer-actions { display: flex; flex-shrink: 0; }
+.send { display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--onAccent); }
+.send:hover:not(:disabled) { background: var(--accent); box-shadow: 0 0 0 3px var(--active); }
+.composer-hint { margin: 10px auto 0; max-width: 700px; text-align: center; font-size: 12px; line-height: 1.6; text-wrap: balance; }
+@media (max-width: 759px) { .composer-area { padding: 0 16px 12px; } .composer-hint { font-size: 12px; } }

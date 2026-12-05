@@ -272,13 +272,16 @@
       {/each}
       <div bind:this={bottom}></div>
     </div>
+    <footer class="composer-area">
     <form class="composer" onsubmit={send}>
       <label class="sr-only" for="message">Message</label>
       <textarea id="message" bind:this={composer} value={draft} oninput={(event) => setDraft(event.currentTarget.value)} placeholder={selectedModel ? 'Message your model…' : 'Choose a model to get started'} rows="2" disabled={!selectedModel || locked} onkeydown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(event) } }}></textarea>
-      <div class="composer-actions"><span class="muted" role="status">{streaming ? 'Generating response…' : 'Enter to send · Shift + Enter for a new line'}</span>
-        {#if streaming}<button type="button" onclick={() => active?.controller?.abort()}>Stop response</button>{:else}<button type="submit" class="send" disabled={!selectedModel || locked || !draft.trim()}>Send <span aria-hidden="true">↑</span></button>{/if}
+      <div class="composer-actions">
+        {#if streaming}<button type="button" class="send stop" aria-label="Stop response" title="Stop response" onclick={() => active?.controller?.abort()}><Icon name="stop" /></button>{:else}<button type="submit" class="send" aria-label="Send" title="Send" disabled={!selectedModel || locked || !draft.trim()}><Icon name="arrow" /></button>{/if}
       </div>
     </form>
+    <p class="composer-hint muted" role="status">{streaming ? 'Generating response… · Stays on this device' : 'Enter to send · Shift + Enter for a new line · Stays on this device'}</p>
+    </footer>
   </main>
 </div>
 
