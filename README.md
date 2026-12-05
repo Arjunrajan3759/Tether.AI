@@ -20,7 +20,9 @@ On Windows, run `./tether.exe --desktop` (PowerShell: `.\tether.exe --desktop`)
 to open Tether in its own native window with the backend started automatically.
 `make desktop` or `go run ./cmd/tether --desktop` also works after building assets.
 Closing the window stops Tether and saves completed/partial chat through the usual
-store lifecycle. Ollama stays an independent service and must be running.
+store lifecycle. Without managed mode, Ollama stays an independent service and
+must be running. With `--managed-ollama`, Tether starts its own daemon and closes
+that daemon and its model workers with the app.
 The desktop host uses the installed Microsoft Edge WebView2 Runtime through
 [pure-Go bindings](https://github.com/jchv/go-webview2), so CGO remains disabled.
 Other OSes retain server/browser mode; no Node runtime is needed to run the binary.
@@ -46,6 +48,22 @@ $env:TETHER_HOME = Join-Path $PWD '.tether\trial-home'
 
 Stop any earlier Tether process listening on 8080 before launching another one,
 or choose another loopback port with `--listen 127.0.0.1:8081`.
+
+Install the Windows command once from this repository:
+
+```powershell
+.\scripts\install-windows.ps1 -DataHome (Join-Path $PWD '.tether\trial-home')
+```
+
+Then type `Tether` from any directory. The command opens the desktop UI, backend
+and a private Ollama process automatically, using your existing installed models.
+Close the window to exit the entire owned process tree. A Windows Job Object
+also removes owned workers if the launcher crashes; normal window close first
+cancels inference, saves partial history and closes the database. Any separately
+started Ollama service stays untouched. No process names are killed globally.
+Open a new terminal if its PATH predates command installation. Re-run the installer
+after source updates while Tether is closed. Omit DataHome for the standard home,
+or supply TETHER_HOME when launching to override the installed selection.
 For development, run `npm --prefix web run dev` in one terminal and
 `go run ./cmd/tether --dev` in another. Vite serves on port 5173 and proxies `/api`
 to port 8080; the Go dev server proxies frontend requests to Vite.

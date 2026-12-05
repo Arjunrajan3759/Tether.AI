@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -25,6 +26,10 @@ import (
 
 type registeredDiscovery struct{}
 
+// Installer builds the command with desktop/managed mode as its defaults.
+var defaultDesktop = "false"
+var defaultManagedOllama = "false"
+
 func (registeredDiscovery) Discover(ctx context.Context, timeout time.Duration) ([]discovery.Model, []discovery.ProviderStatus) {
 	return discovery.DiscoverAll(ctx, timeout)
 }
@@ -40,10 +45,18 @@ func main() {
 }
 func run() error {
 	dev := flag.Bool("dev", false, "serve live frontend and enable developer routes")
-	desktopMode := flag.Bool("desktop", false, "open the Windows desktop app with its local backend")
+	desktopMode := flag.Bool("desktop", defaultDesktop == "true", "open the Windows desktop app with its local backend")
+	desktopWorker := flag.Bool("desktop-worker", false, "internal supervised desktop worker")
+	managedOllama := flag.Bool("managed-ollama", defaultManagedOllama == "true", "start a private Ollama daemon and stop it with the desktop app")
 	listen := flag.String("listen", "", "HTTP listen address")
 	configFile := flag.String("config", "", "configuration file path")
 	flag.Parse()
+	if *managedOllama && !*desktopMode {
+		return fmt.Errorf("--managed-ollama requires --desktop")
+	}
+	if *desktopMode && !*desktopWorker {
+		return desktop.Supervise(os.Args[1:])
+	}
 	paths, err := config.ResolvePaths("")
 	if err != nil {
 		return err
@@ -58,6 +71,17 @@ func run() error {
 	cfg, err := config.Load(paths.ConfigFile)
 	if err != nil {
 		return err
+	}
+	if *managedOllama {
+		endpoint, stopOllama, err := desktop.StartOllama(context.Background(), paths.OllamaLogPath(), func(ctx context.Context, endpoint string) error {
+			_, err := (&discovery.OllamaProvider{BaseURL: endpoint}).Discover(ctx)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		defer stopOllama()
+		cfg.Providers.Ollama = endpoint
 	}
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "dev" {

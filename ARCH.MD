@@ -53,7 +53,7 @@ The architecture below is deliberately narrow and defensive so that remaining er
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-Tether.AI never owns model weights or inference. It is a discovery + session + streaming proxy + skill layer.
+Tether.AI never owns model weights or implements inference. It is a discovery + session + streaming proxy + skill layer. The user-requested managed desktop launch can own an installed Ollama daemon's process lifetime, while inference and cache policy remain Ollama's responsibility.
 
 ---
 
@@ -492,6 +492,30 @@ window or receiving cancellation stops inference and drains HTTP before closing
 the watcher/store. Startup failure also stops the listener. The host exposes no
 filesystem or process APIs to JavaScript; the sole binding closes its own window.
 Chat/discovery/store code is shared unchanged with server mode.
+
+Windows desktop startup first calls desktop.Supervise. It creates an unnamed
+Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, creates the same executable's
+internal --desktop-worker suspended, assigns it to the job and resumes it. No
+breakaway flags are allowed. This contains all renderer/model descendants before
+they can spawn. The worker owns HTTP, SQLite, watcher and window lifetimes; after
+it returns from graceful shutdown, the supervisor terminates any remaining job
+members and polls accounting until ActiveProcesses is zero. Supervisor failure
+also closes the job handle. Ordinary server-only mode does not create this job.
+This uses pure-Go Win32 calls and never kills by global process names or ports.
+
+Optional --managed-ollama requires desktop mode. The worker starts `ollama serve`
+with a private ephemeral OLLAMA_HOST and hidden service console, logging to
+Paths.OllamaLogPath() under the resolved LogDir. Discovery supplies readiness
+probing and the private endpoint replaces only the in-memory Ollama config;
+config.yaml is not rewritten. Installed Ollama and its normal cache/environment
+provide model weights. The daemon is reaped after storage closes and remaining
+model workers are removed by the job. External Ollama daemons stay untouched.
+
+scripts/install-windows.ps1 builds a per-user executable with desktop and managed
+mode defaults, writes a Tether.cmd command to a user PATH directory and selects
+an optional existing DataHome via TETHER_HOME only when the caller has no override.
+The source checkout is not needed to launch the installed executable. The command
+never changes its working directory; home paths still go through ResolvePaths.
 
 The header theme toggle sets data-theme on the document root and stores
 tether.theme in localStorage, alongside the existing selected conversation ID.

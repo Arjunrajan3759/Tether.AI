@@ -29,6 +29,7 @@ This file is the contract. Code that violates Absolute Rules is incorrect even i
    - Production build embeds the Svelte `dist/` via `go:embed`.  
    - No external Node runtime required for end users.
    - The user-requested Windows desktop option (`--desktop`) hosts those assets in the installed Microsoft WebView2 Runtime using pure-Go bindings. The same process runs the loopback backend; closing the window cancels chat and drains HTTP before SQLite closes. Linux/macOS retain the portable server mode without a CGO desktop dependency.
+   - Windows desktop launches now use a supervisor with a kill-on-close Job Object. Its suspended worker is contained before execution; after graceful backend/store shutdown, all remaining owned renderer/model descendants are terminated and the job is verified empty. No process-name/global-port killing is permitted. The installed Tether command defaults to desktop plus --managed-ollama, which starts a private Ollama daemon on an ephemeral loopback endpoint and stops it with the app. Independently started Ollama services remain untouched, as selected by the user. Model weights stay under Ollama's own cache policy; provider/runtime wire logic is unchanged.
 
 5. **Developer mode is first-class and isolated**  
    - `--dev` / `TETHER_DEV=1` changes only:  

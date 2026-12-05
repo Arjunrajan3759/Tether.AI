@@ -524,3 +524,47 @@ offerings and capability gates remain unchanged; no skill names are special-case
 Registry/Client/Store interfaces, skill YAML fields and SQLite schema remain
 unchanged. Existing echoed history is retained; New chat avoids replaying those
 earlier responses. The foundation documents describe the corrected activation rule.
+
+### Global Tether command and complete owned-process shutdown - 2026-12-05
+
+The user selected a Tether-owned Ollama daemon, with independently started Ollama
+services left untouched. scripts/install-windows.ps1 installed the per-user
+executable and Tether.cmd on the user PATH, preserving the explicitly selected
+trial home. Get-Command Tether resolved outside the repository.
+
+The installed command itself was launched as `Tether` from the Windows Temp
+directory with no TETHER_HOME environment override. It opened the native app,
+started its private Ollama daemon, listed LiquidAI/lfm2.5-1.2b-instruct:latest and
+returned READY in an actual chat. Closing the native window returned exit 0.
+All 14 tracked launcher/backend/renderer/Ollama/model/console processes were gone
+and the backend port was closed. The independent shared Ollama service still
+responded with its unchanged model list. Evidence:
+.tether/installed-command-verification.json.
+
+Windows desktop now starts its worker suspended inside a non-breakaway Job
+Object. Graceful window close cancels inference, drains HTTP and closes SQLite
+before the supervisor removes remaining job members and verifies ActiveProcesses
+is zero. A supervisor crash closes its job handle and removes its descendants.
+No executable-name-based or shared-port-based kill is used.
+
+All **13 Playwright tests passed**, with TETHER_TEST_MANAGED_OLLAMA=1 enabled:
+
+- Native theme/history survives relaunch, with all tracked descendants gone after
+  each close.
+- Killing the supervisor removes its worker/renderers while the unrelated HTTP
+  provider stays available.
+- A real private Ollama chat loads a model runner; closing removes its daemon,
+  runner, backend and renderers while shared Ollama remains available.
+- Closing during generation cancels the upstream request, saves a partial reply,
+  removes the owned tree and recovers the partial history on relaunch.
+- Existing chat, tools, themes, model-switch, live frontend and skill reload
+  regressions passed. Process snapshots: .tether/owned-process-shutdown.json.
+
+The complete CGO_ENABLED=0 Go regression passed with running/stopped Ollama and
+live chat checks enabled, without skipped tests; output:
+.tether/command-go-tests.log. All six release targets cross-built and verified
+CGO_ENABLED=0; log: .tether/command-cross-build.log. Native execution and command
+installation were verified on Windows/amd64. Other platforms retain server mode.
+Existing model IDs, conversation data, Store/Client/Registry contracts, skill
+format and schema 2 remain unchanged. Managed endpoints are session-only and do
+not rewrite config.yaml. The selected existing trial history remains available.

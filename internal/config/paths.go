@@ -18,6 +18,7 @@ type Paths struct {
 
 // DesktopProfileDir keeps the native renderer's cookies/preferences portable.
 func (p Paths) DesktopProfileDir() string { return filepath.Join(p.DataDir, "webview2") }
+func (p Paths) OllamaLogPath() string     { return filepath.Join(p.LogDir, "ollama.log") }
 
 // ResolvePaths is the single authority for environment and platform paths.
 // Explicit override > TETHER_HOME > platform conventions > executable directory.
