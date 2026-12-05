@@ -11,6 +11,7 @@ header { height: 64px; min-height: 64px; display: flex; align-items: center; jus
 .model-options [role=option] { display: block; width: 100%; border: 0; background: transparent; text-align: left; overflow-wrap: anywhere; font-size: 14px; padding: 10px 12px; }
 .model-options [role=option] small { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; }
 .model-options [aria-selected=true], .model-options .highlighted { background: var(--active); }
+.model-options :is([aria-selected=true], .highlighted) small { color: var(--text2); }
 @media (max-width: 759px) {
   header { padding: 0 12px; gap: 4px; }
   .header-actions { gap: 4px; }

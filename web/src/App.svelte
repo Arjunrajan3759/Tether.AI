@@ -14,7 +14,7 @@
   function closeDrawer() { drawerOpen = false; tick().then(() => drawerToggle?.focus()) }
   async function openDrawer() { drawerOpen = true; await tick(); sidebar?.querySelector('button')?.focus() }
   function drawerKeyboard(event) {
-    if (!drawerOpen) return
+    if (!drawerOpen || confirmDialog?.open) return
     if (event.key === 'Escape') { event.preventDefault(); closeDrawer() }
     if (event.key === 'Tab') {
       const targets = [...sidebar.querySelectorAll('a, button:not(:disabled)')].filter(item => item.getClientRects().length)

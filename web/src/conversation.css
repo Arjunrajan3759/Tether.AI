@@ -30,7 +30,7 @@ code, pre { font-family: 'JetBrains Mono', ui-monospace, monospace; }
 .code-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px 0 20px; color: var(--muted); font-size: 12px; }
 .code-block pre { margin: 0; padding: 8px 20px 18px; overflow: auto; line-height: 1.7; tab-size: 4; border-radius: 0 0 14px 14px; }
 .code-block code { font-size: 13px; white-space: pre; }
-.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-number, .hljs-built_in, .hljs-type { color: var(--accent); }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-number, .hljs-built_in, .hljs-type { color: var(--codeText); font-weight: 600; }
 .hljs-string, .hljs-attr, .hljs-title { color: var(--text2); }
 .hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }
 .partial { display: block; margin-top: 10px; color: var(--muted); font-size: 12px; }

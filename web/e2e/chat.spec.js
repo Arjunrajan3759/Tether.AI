@@ -44,6 +44,11 @@ test.beforeAll(async () => {
       return
     }
     const token = content => response.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
+    if (text === 'long code sample') {
+      token('```text\n' + 'unbroken-code-line-'.repeat(40) + '\n```')
+      response.end('data: [DONE]\n\n')
+      return
+    }
     if (text === 'format sample') {
       token('# A useful answer\n\nRun these commands:\n\n```powershell\nuv run pytest\ngit switch main\n```\n\n```cpp\nint main() { return 0; }\n```\n\n## An essay\n\nA paragraph with **important ideas** and a list.\n\n- First point\n- Second point\n\n<img src="http://example.invalid/leak" onerror="window.__xss=1"><script>window.__xss=1</script>')
       response.end('data: [DONE]\n\n')
@@ -319,4 +324,110 @@ test('clear all confirms intent, cancels background responses, and removes old i
   await page.reload()
   await expect(page.getByRole('article')).toHaveCount(0)
   expect((await page.request.get(`${origin}/api/conversations/${old.id}`)).status()).toBe(404)
+})
+
+test('calm design keeps chat, stop, tools, persistence and readable tokens in both themes', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.goto(origin)
+  for (const theme of ['light', 'dark']) {
+    await page.getByRole('button', { name: `${theme === 'light' ? 'Light' : 'Dark'} theme`, exact: true }).click()
+    await selectModel(page, 'fixture/echo-a')
+    const input = page.getByLabel('Message', { exact: true })
+    await input.fill('first line')
+    await input.press('Shift+Enter')
+    await expect(input).toHaveValue('first line\n')
+    await input.fill('format sample')
+    await input.press('Enter')
+    await expect(page.getByRole('heading', { name: 'An essay' })).toBeVisible()
+    await expect(input).toBeEnabled()
+    // Check the palette actually used in the page, including code backgrounds.
+    const appearance = await page.evaluate(async () => {
+      await document.fonts.ready
+      const styles = getComputedStyle(document.documentElement)
+      const color = name => styles.getPropertyValue(`--${name}`).trim()
+      const luminance = hex => {
+        if (hex.length === 4) hex = '#' + [...hex.slice(1)].map(char => char + char).join('')
+        const rgb = hex.slice(1).match(/../g).map(value => parseInt(value, 16) / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+        return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722
+      }
+      const contrast = (a, b) => { const x = luminance(color(a)), y = luminance(color(b)); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) }
+      return {
+        ratios: [['text', 'bg'], ['text', 'bubble'], ['muted', 'side'], ['muted', 'code'], ['text2', 'active'], ['codeText', 'code'], ['onAccent', 'accent']].map(([a, b]) => contrast(a, b)),
+        fonts: [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family.replace(/["']/g, '')),
+        sidebar: document.querySelector('aside').getBoundingClientRect().width,
+        composer: document.querySelector('.composer').getBoundingClientRect().width,
+      }
+    })
+    expect(Math.min(...appearance.ratios)).toBeGreaterThanOrEqual(4.5)
+    expect(appearance.fonts).toContain('Inter')
+    expect(appearance.fonts).toContain('JetBrains Mono')
+    expect(appearance.sidebar).toBe(252)
+    expect(appearance.composer).toBeLessThanOrEqual(700)
+    await page.waitForTimeout(180) // Let the subtle hover/theme transition finish before visual QA.
+    await page.screenshot({ path: join(repo, '.tether', `calm-chat-${theme}.png`), fullPage: true })
+    await selectModel(page, 'fixture/echo-b')
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await input.fill('stop please')
+    await input.press('Enter')
+    await expect(page.getByText('Partial text', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Stop response', exact: true }).click()
+    await expect(page.getByText('Incomplete response', { exact: true })).toBeVisible()
+    await selectModel(page, 'fixture/echo-a')
+    await input.fill('/echo calm trial')
+    await input.press('Enter')
+    await expect(page.getByRole('article', { name: 'assistant message' })).toContainText('Hello world')
+    expect(upstreamRequests.at(-1).messages.at(-1).content).toBe('calm trial')
+    await input.fill('request a tool')
+    await input.press('Enter')
+    await expect(page.getByRole('region', { name: 'Tool call echo_text' })).toBeVisible()
+    await expect(page.getByRole('article', { name: 'tool message' })).toBeVisible()
+    await expect(input).toBeEnabled()
+    await page.reload()
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await page.locator('.conversation').filter({ hasText: '/echo calm trial' }).first().click()
+    await expect(page.getByRole('article', { name: 'tool message' })).toBeVisible()
+  }
+})
+
+test('narrow drawer is keyboard accessible and themed without horizontal layout overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(origin)
+  for (const theme of ['light', 'dark']) {
+    await page.getByRole('button', { name: `${theme === 'light' ? 'Light' : 'Dark'} theme`, exact: true }).click()
+    const toggle = page.getByRole('button', { name: 'Open chat sidebar', exact: true })
+    await expect(page.getByRole('complementary', { name: 'Chat sidebar' })).toBeHidden()
+    await toggle.click()
+    await expect(page.getByRole('complementary', { name: 'Chat sidebar' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Close chat sidebar', exact: true })).toBeFocused()
+    await page.waitForTimeout(180)
+    await page.screenshot({ path: join(repo, '.tether', `calm-drawer-${theme}.png`), fullPage: true })
+    await page.keyboard.press('Escape')
+    await expect(toggle).toBeFocused()
+    expect(await toggle.evaluate(element => getComputedStyle(element).outlineWidth)).toBe('2px')
+    await toggle.click()
+    await page.getByRole('button', { name: '+ New chat', exact: true }).click()
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const input = page.getByLabel('Message', { exact: true })
+    await input.fill('format sample')
+    await input.press('Enter')
+    await expect(page.getByRole('heading', { name: 'An essay' })).toBeVisible()
+    await expect(input).toBeEnabled()
+    await page.screenshot({ path: join(repo, '.tether', `calm-mobile-${theme}.png`), fullPage: true })
+  }
+  await page.setViewportSize({ width: 320, height: 640 })
+  const input = page.getByLabel('Message', { exact: true })
+  await input.fill('long code sample')
+  await input.press('Enter')
+  const code = page.getByRole('region', { name: 'text code block' }).locator('pre')
+  await expect(code).toBeVisible()
+  await expect(code).toHaveText('unbroken-code-line-'.repeat(40))
+  const overflow = await code.evaluate(element => ({ scrolls: element.scrollWidth > element.clientWidth, mode: getComputedStyle(element).overflowX }))
+  expect(overflow).toEqual({ scrolls: true, mode: 'auto' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Model', exact: true }).click()
+  const menu = await page.getByRole('listbox').boundingBox()
+  expect(menu.x).toBeGreaterThanOrEqual(0)
+  expect(menu.x + menu.width).toBeLessThanOrEqual(320)
 })

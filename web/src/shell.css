@@ -22,6 +22,7 @@ nav { flex: 1; min-height: 0; overflow: auto; padding: 4px; margin: -4px; }
 .conversation span, .conversation small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation small { font-size: 11px; color: var(--muted); margin-top: 3px; font-weight: 400; }
 .conversation.active { background: var(--active); color: var(--text); font-weight: 500; }
+.conversation.active small { color: var(--text2); }
 .conversation .chat-activity { font-size: 11px; color: var(--text2); margin-top: 4px; }
 .delete-chat { display: grid; place-items: center; position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 44px; min-height: 44px; padding: 0; border: 0; color: var(--muted); background: transparent; opacity: 0; }
 .conversation-row:is(:hover,:focus-within) .delete-chat { opacity: 1; }
