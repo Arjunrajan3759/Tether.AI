@@ -1,3 +1,38 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="Tether logo" width="260">
+  </picture>
+</p>
+
+<p align="center"><b>A local AI chat application</b></p>
+
+<!-- Shields.io flat-square badges; versions are sourced from go.mod and web/package.json. -->
+<p align="center">
+  <a href="LICENSE"><img src="docs/assets/badge-license.svg" alt="License: MIT"></a>
+  <a href="#requirements"><img src="docs/assets/badge-go.svg" alt="Go 1.22 or newer"></a>
+  <a href="web/package.json"><img src="docs/assets/badge-svelte.svg" alt="Svelte 5"></a>
+  <a href="#data-backups-and-portability"><img src="docs/assets/badge-local-first.svg" alt="Local-first: runs on your device"></a>
+  <a href="#platform-support"><img src="docs/assets/badge-platform.svg" alt="Platforms: Windows, Linux and macOS"></a>
+  <a href="#providers-and-models"><img src="docs/assets/badge-ollama.svg" alt="Provider: Ollama"></a>
+</p>
+
+<p align="center">
+  <a href="#using-the-application">Features</a> &middot;
+  <a href="#windows-install-and-launch">Windows setup</a> &middot;
+  <a href="#linux-and-macos-build-and-launch">Linux/macOS setup</a> &middot;
+  <a href="#developer-mode">Development</a> &middot;
+  <a href="#documentation-reference">Documentation</a> &middot;
+  <a href="#license">License</a>
+</p>
+
+<!-- TODO: add docs/assets/screenshot-light.png (main chat in light mode) -->
+<!-- TODO: add docs/assets/screenshot-dark.png (main chat in dark mode) -->
+<!-- TODO: add docs/assets/screenshot-tools.png (slash command and tool-call result) -->
+<!-- TODO: add docs/assets/screenshot-models.png (provider and model selection) -->
+
+---
+
 # Tether.AI
 
 A local AI chat application with a Go backend, a Svelte 5 interface, persistent SQLite history, and filesystem-based skills. Tether connects to OpenAI-compatible providers; model inference runs in the provider.
@@ -689,3 +724,8 @@ Application data and Ollama models are separate from the executable. Retain or b
 ## License
 
 Distributed under the [MIT License](LICENSE).
+
+<p align="center">
+  <a href="LICENSE">MIT License</a><br>
+  Made for people who want control of their own AI.
+</p>
