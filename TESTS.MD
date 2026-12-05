@@ -1,6 +1,99 @@
 # TESTS.MD
 # Tether.AI – Phase Test Plan
 
+## Onyx branding and theme verification — 2026-12-06
+
+The supplied tether-logo-lockup-inverted.svg is bundled byte-for-byte unchanged
+and replaces the sidebar text mark and empty-state mark. Its artwork adapts via
+CSS inversion/blending, with a matching monochrome favicon. All semantic theme
+colors are neutral onyx/white/grays, including send, focus, status and code areas.
+
+`CGO_ENABLED=0 go test ./...` passed (.tether/onyx-go-tests.log). All **25**
+browser/native tests passed with the managed Ollama gate enabled
+(.tether/onyx-browser-tests.log), including both-theme contrast >=4.5 checks,
+narrow drawer layout, saved preferences, attachments, HMR and native shutdown.
+Two developer-mode assertions now target the accessible SVG image instead of the
+removed .word span; live-edit verification still checks unchanged browser state
+and binary hash. The final complete suite passed.
+
+Light/dark desktop and narrow screenshots were inspected. The updated standalone
+binary was reopened in the isolated PDF test home, and computed-color checks
+confirmed every semantic palette color has equal RGB channels. The SVG loaded in
+both modes; the saved dark preference and chat messages survived reload. Evidence:
+.tether/pdf-live-TnXWez/onyx-appearance.json, onyx-light.png and onyx-dark.png.
+No application interfaces, data paths, schemas or inference behavior changed.
+
+## Multimodal M5 acceptance — 2026-12-06
+
+M5 is DONE after required M5.1–M5.3 passed. The feature specification's M5 execution
+record maps each required ID to named assertions. Tests verify per-conversation and
+global quota failures, unknown/misreported stream caps and cleanup, rollback,
+reopen persistence, larger legacy prepared-data charges, and removal/deletion/clear
+recovery. Eighteen concurrent upload attempts admit only the two that fit, with
+one active upload reader and at most two extractors; shutdown leaves no late files
+or rows. Repeated extraction deadlines produce visible errors and release workers.
+
+All final gates pass: full CGO_ENABLED=0 Go/live suite with no skips, **25**
+browser/native tests with managed Ollama enabled, go vet, six verified CGO-free
+release builds and git diff --check. Logs: .tether/m5-go-regression-final.log,
+.tether/m5-browser-regression-final.log, .tether/m5-curl-acceptance.log,
+.tether/m5-quota-tests.log, .tether/m5-lifecycle-final.log, .tether/m5-vet.log and
+.tether/m5-cross-build.log. Curl/browser checks verify real typed quota failures,
+draft/accepted-file preservation and retry after removal.
+
+Quotas are logical original/prepared-content admission charges, not physical free
+disk space. Homes have one active owning application process. Schema stays 3;
+only attachment-owned repository methods are additive, with no Store/Client/
+Provider or dependency changes. No installed app or real history was modified.
+Native execution was Windows/amd64; other targets were cross-built. All defined
+M1–M5 phases are complete; optional audio/video and OCR remain unsupported.
+
+## Multimodal M4 acceptance — 2026-12-06
+
+M4 is DONE after M4.1–M4.2 passed. The feature specification's M4 execution record
+maps each required ID to named assertions. DOCX/PPTX/XLSX tests cover real ZIP/XML
+text extraction, Unicode, slide/sheet order, text/page-unit limits, provenance,
+malformed/oversized archives, XML/entity/depth guards and cancellation. API/browser
+tests verify visible error status, process survival and subsequent successful
+uploads/chat. Captured upstream HTTP verifies transient user-source text without
+raw binary, image parts or extracted content persisted into chat history.
+
+All final gates passed: CGO_ENABLED=0 full Go/live suite with no skips, **24**
+browser/native tests with managed Ollama enabled, go vet, six verified CGO-free
+release builds and git diff --check. Logs: .tether/m4-go-regression-final.log,
+.tether/m4-browser-regression-final.log, .tether/m4-curl-acceptance.log,
+.tether/m4-focused-final.log, .tether/m4-vet.log and .tether/m4-cross-build.log.
+Dark/narrow Office screenshots were visually inspected. An intermediate native
+fixture false positive from Windows PID reuse was corrected by checking process
+creation order; renderer presence/shutdown assertions remain intact.
+
+Office uses the existing worker lifecycle, schema 3 and interfaces; no dependencies
+were added. Limits count explicit/rendered Word break units, slides or worksheets,
+without physical Word layout pagination. No installed app or real conversation
+home changed. Native execution was Windows/amd64; other targets were cross-built.
+M5 remains deferred.
+
+## Multimodal M3 acceptance — 2026-12-05
+
+M3 is DONE only after all required M3.1–M3.3 assertions passed. Detailed per-ID
+evidence and scope are in AGENTS+SPECS+ARCH+PHASES+TEST_input.MD's M3 execution
+record. Actual upstream HTTP and compiled-executable curl checks verify capable
+models receive image parts, text-only/disabled models receive none, and normalized
+images remain bounded. Unit/service checks cover format decoding, dimensions,
+byte/count caps, invalid input, cancellation, reopen and removal.
+
+Final checks: full CGO_ENABLED=0 Go/live suite (no skips), all **22** browser/native
+tests with managed Ollama enabled, go vet and all six verified CGO-free release
+builds passed. Logs: .tether/m3-go-regression-final.log,
+.tether/m3-browser-regression-final.log, .tether/m3-curl-acceptance.log,
+.tether/m3-vet.log and .tether/m3-cross-build.log. Dark/narrow image screenshots
+were inspected. An intermediate overflow test sampled a streaming node during
+replacement; it now waits for completion and retries its unchanged assertion.
+
+No installed binary or real conversation home changed. Native execution was
+Windows/amd64; the other targets were cross-compiled. Schema stays 3, Go module
+requirements are unchanged, and M4/M5 remain deferred.
+
 **Version:** 0.2  
 **Principle:** Every test must exercise modularity (interfaces, package boundaries) or portability (paths, CGO=0, relocation) or both.  
 **Rule:** A phase is done only when all of its tests pass. Later phases must not break earlier tests.
@@ -413,6 +506,71 @@ overlapping default ports, disable semantics, custom names and release targets.
 
 ---
 
+## Multimodal M1 – Attachment Foundation — 2026-12-05
+
+**PASS: M1.1–M1.6**, defined in `AGENTS+SPECS+ARCH+PHASES+TEST_input.MD`.
+The feature document contains the per-ID evidence table and phase completion.
+
+- Migration tests verify schema 2 → 3, preservation of history/model immutability,
+  and rollback on migration failure.
+- Attachment service and HTTP tests verify allowed upload/processing state,
+  relative-only metadata, MIME rejection before file creation, known/unknown/
+  lying/chunked size enforcement, and both file/row removal.
+- A real closed-home copy, unavailable original path and changed TETHER_HOME
+  verify relocation of bytes and unchanged existing chat history.
+- Additional failure/cancellation/state/concurrent-upload tests and chat deletion/
+  clear integration cover filesystem cleanup, rollback and startup reconciliation.
+  API resources are verified inaccessible outside 127.0.0.1.
+- TestConfiguredDiscoveryBinary exercises upload/list/delete with curl against
+  the compiled executable while retaining the existing chat and tool checks.
+- Final `CGO_ENABLED=0 go test -count=1 -v ./...` passed, including running/stopped
+  Ollama and live chat without skips. Log: .tether/m1-go-regression-final.log.
+- All **18** Playwright browser/native tests passed with the managed Ollama gate
+  enabled. Frontend production build passed. Log: .tether/m1-browser-regression.log.
+- CGO-free production build and go vet passed. Build information confirms
+  CGO_ENABLED=0; the dependency query found no CgoFiles. Native execution was
+  Windows/amd64, with no claim of native acceptance on other platforms.
+
+The existing cancellation test now waits for its fake provider to start before
+DELETE; this fixes a fixture race without relaxing the cancellation requirement.
+M1 processing denotes staged input only. Extractors, prompt injection, vision,
+frontend uploads and aggregate quotas remain in M2–M5. Tests used isolated homes;
+the installed command/user's conversation home was not upgraded.
+
+## Multimodal M2 – Text and PDF Extraction — 2026-12-05
+
+**PASS: M2.1–M2.4.** The per-ID acceptance table, implementation boundaries and
+PDF support limits are recorded in AGENTS+SPECS+ARCH+PHASES+TEST_input.MD.
+
+- Exact UTF-8 content, newline preservation, text format selection, file/output
+  byte limits, truncation notices and invalid text are verified against real files.
+- A 1000-page PDF test extracts only the first 50 pages, does not parse broken
+  later contents, and asserts bounded input reads. PDF tests also cover compressed
+  streams/objects, modern xrefs, Unicode, Form text, image skipping and malformed/
+  cyclic/decompression-bomb input. A 12-second bounded fuzz run passed.
+- Actual upstream HTTP capture verifies marked ready-only text, page/filename
+  provenance, combined prompt limits, omission of pending/error/image parts and
+  no duplicate or persisted attachment blocks across turns. Compiled-binary curl
+  acceptance verifies upload, ready polling, inference context and deletion.
+- Cancellation tests verify parser exit, two-worker bounds, cancel/join before
+  removal, no late file/row recreation, and deletion timeout cleanup during an
+  unrelated upload. M1 staging records resume through the new workers.
+- The final CGO-free Go suite passed with live Ollama gates enabled and no skips:
+  .tether/m2-go-regression-final.log.
+- All **20** Playwright browser/native tests passed with managed Ollama enabled:
+  .tether/m2-browser-regression-final.log. The two new tests cover uploads, progress,
+  draft/history persistence, previews, PDF provenance, drops/errors, model isolation,
+  removal and narrow layout. Dark/narrow screenshots were visually inspected.
+- go vet passed; all six release binaries cross-built and verified CGO_ENABLED=0:
+  .tether/m2-vet.log and .tether/m2-cross-build.log. There are no new dependencies or
+  compiled CgoFiles. Other-platform native execution is not claimed.
+
+The native test fixture now awaits WebView2's first page after CDP connection;
+this corrects an intermediate 19/20 run's initialization race. All original
+application/URL/shutdown assertions remain, and the final complete run passed.
+Schema remains 3. Only text/PDF extraction is enabled; M3–M5 are not complete.
+User history/installed binaries were not migrated or replaced during verification.
+
 ## Continuous Rules for Every Phase
 
 ### Desktop window and theme acceptance - 2026-12-05
@@ -568,3 +726,50 @@ installation were verified on Windows/amd64. Other platforms retain server mode.
 Existing model IDs, conversation data, Store/Client/Registry contracts, skill
 format and schema 2 remain unchanged. Managed endpoints are session-only and do
 not rewrite config.yaml. The selected existing trial history remains available.
+
+### Chat navigation, formatted replies, fresh startup and deletion - 2026-12-05
+
+All five user-requested UI changes passed their checks. The installed Tether
+command was rebuilt after validation; all deletion tests used isolated test homes,
+not the user's chat library.
+
+- All **16 Playwright tests passed**, with the real managed Ollama gate enabled.
+  Existing chat/tool/theme/native-shutdown/developer-mode tests remain green.
+  Historical refresh/relaunch checks now explicitly reopen saved history from the
+  sidebar, consistent with the requested fresh startup behavior.
+- A delayed response continued in its original chat while a second chat generated
+  another reply. Switching back showed the correct completion; unsent drafts stayed
+  with their chat, without response mixing or cancellation on navigation.
+- Markdown headings/lists/essays and language-labelled, highlighted code panels
+  rendered correctly. Code and whole-response clipboard checks passed, accounting
+  for Windows clipboard CRLF normalization. Malicious HTML was stripped and remote
+  image requests did not occur. Model popover colors matched themed surfaces and
+  scrollbars used explicit theme colors. Screenshot: .tether/formatted-chat-dark.png.
+- New browser/native launches displayed an empty fresh view while saved history
+  stayed in the sidebar. Legacy active-conversation storage was removed; theme and
+  selected-model preferences remained available.
+- Per-chat deletion removed API access while preserving another chat. Clear all
+  supported cancellation at its confirmation dialog, then stopped active inference
+  and removed history. The next inference request contained only the fresh user
+  message, not old context; deleted chats stayed absent after refresh.
+- TestPermanentDeleteAndClear verifies message-row removal, no late Append to a
+  deleted ID, unrelated history preservation and empty storage after reopening.
+  TestDeleteCancelsStreamAndRemovesContext exercises DELETE with curl while a
+  response is active and checks inference cancellation/404 afterward.
+  TestClearRejectsCreationThatStartedBeforeDeletion verifies that a delayed model
+  lookup cannot create a late chat after Clear commits.
+- The complete CGO_ENABLED=0 Go regression passed with real running/stopped Ollama
+  and live chat enabled, without skips; log: .tether/ui-upgrade-go-tests.log.
+  go vet passed. All six release targets built and verified CGO disabled; log:
+  .tether/ui-upgrade-cross-build.log.
+- A final installed-command smoke from another working directory showed the fresh
+  interface, all nine existing chats still in the sidebar, and the themed model
+  menu. No history changed and no page errors occurred; close returned exit 0.
+  Evidence: .tether/ui-upgrade-installed-verification.json and
+  .tether/ui-upgrade-installed-fresh.png.
+
+Deletion is explicit permanent removal via the additive Deleter interface; Store,
+Client and Registry signatures remain unchanged. SQLite secure_delete is enabled,
+but schema stays 2. This clears Tether's stored/replayed conversation context;
+external backups and model weights are outside the deletion operation. Foundation
+documents and README describe the new behavior and DELETE routes.

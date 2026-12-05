@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tether-ai/tether/internal/attachment"
 	"github.com/tether-ai/tether/internal/conversation"
 	"github.com/tether-ai/tether/internal/runtime"
 )
@@ -27,16 +28,24 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_request", "conversation_id and a nonempty message are required")
 		return
 	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
 	s.activeMu.Lock()
-	if s.active[request.ConversationID] {
+	if s.active[request.ConversationID] != nil || s.clearing || s.deleting[request.ConversationID] {
 		s.activeMu.Unlock()
 		writeError(w, 409, "conversation_busy", "a response is already running for this conversation")
 		return
 	}
-	s.active[request.ConversationID] = true
+	activity := &chatActivity{cancel: cancel, done: make(chan struct{})}
+	s.active[request.ConversationID] = activity
 	s.activeMu.Unlock()
-	defer func() { s.activeMu.Lock(); delete(s.active, request.ConversationID); s.activeMu.Unlock() }()
-	metadata, history, err := s.options.Store.Get(r.Context(), request.ConversationID)
+	defer func() {
+		s.activeMu.Lock()
+		delete(s.active, request.ConversationID)
+		close(activity.done)
+		s.activeMu.Unlock()
+	}()
+	metadata, history, err := s.options.Store.Get(ctx, request.ConversationID)
 	if err != nil {
 		s.storeError(w, err)
 		return
@@ -45,8 +54,6 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "stream_unavailable", "streaming is unavailable")
 		return
 	}
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -80,6 +87,32 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		tools = nil
 	}
 	messages = append(messages, replayHistory(history, supportsTools)...)
+	if s.options.Attachments != nil && attachmentLoopback(r) {
+		files, err := s.options.Attachments.List(ctx, metadata.ID)
+		if err != nil {
+			streamError("attachment_storage_error", "could not load conversation attachments")
+			return
+		}
+		budget := s.options.MaxAttachmentPromptBytes
+		if budget == 0 {
+			budget = attachment.DefaultMaxTextBytes
+		}
+		contextFiles, images, err := attachment.ImagePlan(files, s.vision.Capable(metadata.ModelID, model))
+		if err != nil {
+			streamError("attachment_image_error", err.Error())
+			return
+		}
+		block := attachment.Prompt(contextFiles, budget)
+		if len(images) > 0 {
+			parts := []runtime.ContentPart{{Type: "text", Text: block}}
+			for _, part := range images {
+				parts = append(parts, runtime.ContentPart{Type: "image_url", ImageURL: &runtime.ImageURL{URL: part.ImageURL}})
+			}
+			messages = append(messages, runtime.Message{Role: "user", ContentParts: parts})
+		} else if block != "" {
+			messages = append(messages, runtime.Message{Role: "user", Content: block})
+		}
+	}
 	messages = append(messages, runtime.Message{Role: "user", Content: userContent})
 	if err := s.options.Store.Append(ctx, metadata.ID, conversation.Message{Role: "user", Content: request.Message}); err != nil {
 		streamError("storage_error", "could not save the user message")

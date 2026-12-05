@@ -164,6 +164,79 @@ Already present:
 
 ---
 
+## Multimodal Phase M1 – Attachment Foundation (DONE)
+
+Completed on 2026-12-05 after the existing Go baseline passed. Scope and
+acceptance are defined in `AGENTS+SPECS+ARCH+PHASES+TEST_input.MD`; all six M1
+tests passed, along with the final CGO-free Go/live regression, 18 browser/native
+tests, go vet and the production binary build. Detailed evidence is recorded in
+the feature specification and TESTS.MD.
+
+Schema 3 adds metadata through the existing conversation-owned migration system.
+The attachment service owns portable files, upload validation/status and API
+operations, including cleanup with existing chat deletion. At M1 acceptance,
+M2–M5 were deferred; M2's subsequent completion is recorded below.
+
+## Multimodal Phase M2 – Text and PDF Extractors (DONE)
+
+Completed on 2026-12-05 after M2.1–M2.4, all prior Go/live tests, all **20**
+browser/native tests, go vet and six CGO-free release builds passed. The feature
+specification records each required test and its evidence; logs are under
+.tether/m2-*. Extraction uses a startup-frozen registry and two bounded workers;
+ready text is included with source/page markers under explicit budgets.
+Picker/drop controls, conversation-scoped chips/status and extracted-text previews
+are available. Schema remains 3, with no provider/runtime wire-format change.
+
+M1's deferral statements above describe its original acceptance scope. M2 enables
+text/PDF only at its acceptance; M3's subsequent completion is recorded below. Unsupported/encrypted/scanned PDFs fail
+visibly, with no OCR, binary fallback, image decoding or document network fetches.
+
+## Multimodal Phase M3 – Images and Vision Gating (DONE)
+
+Completed on 2026-12-05 after M3.1–M3.3, the full Go/live suite with no skips,
+all **22** browser/native tests, go vet and six CGO-free release builds passed.
+The feature specification records each required test and implementation limits;
+logs are under .tether/m3-*. Image upload/normalization, thumbnails and prepared
+previews are enabled. Capable models receive bounded JPEG parts; text-only models
+receive an omission notice. Unknown vision capability defaults false.
+
+Schema remains 3 and stored chat history remains text. Generic runtime serialization
+adds optional content arrays while preserving the Client interface and streaming
+decoder. Original paths, extraction cancellation and deletion ownership remain
+unchanged. Tests used isolated homes; the installed application and real history
+were untouched. At M3 acceptance M4/M5 were deferred; later completion is recorded below.
+
+## Multimodal Phase M4 – Office Extractors (DONE)
+
+Completed on 2026-12-06 after required M4.1–M4.2 assertions, the full Go/live
+regression with no skips, all **24** browser/native tests, go vet and six verified
+CGO-free release builds passed. Detailed per-test evidence and limits are in the
+feature specification's M4 execution record; logs are under .tether/m4-*.
+
+DOCX/PPTX/XLSX extraction uses bounded standard-library ZIP/XML parsing in the
+existing worker registry. Picker/drop/status and escaped previews include Office;
+ready text reaches inference with source/unit markers. Physical Word pagination,
+Office layout/formatting and formula evaluation are not provided. Schema remains
+3 with no new dependencies or interface/provider/runtime/path changes. Tests used
+isolated homes; installed binaries and real chat history remain untouched. At M4
+acceptance M5 was deferred; its subsequent completion is recorded below.
+
+## Multimodal Phase M5 – Hardening and Quotas (DONE)
+
+Completed on 2026-12-06 after M5.1–M5.3, the full Go/live suite with no skipped
+tests, all **25** browser/native tests, go vet and six verified CGO-free release
+builds passed. Per-ID evidence and accounting semantics are recorded in the feature
+specification's M5 execution record; logs are under .tether/m5-*.
+
+Conversation/total quotas include originals and prepared-content allowances, persist
+through metadata across reopen, reject streamed overflows explicitly and release
+on removal. Upload IO remains serialized; two extraction workers retain bounded
+deadlines with actionable errors. Metadata-only cleanup bounds collection memory.
+Existing truncation, path, cancellation, conversation and inference behavior passes
+regression. Schema stays 3, no dependencies were added, and installed binaries and
+real history remain untouched. All M1–M5 phases are complete; optional audio/video
+and OCR remain unsupported.
+
 ## Phase Guidelines (for agents)
 
 - One phase = one focused PR / commit series.

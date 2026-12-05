@@ -67,7 +67,7 @@ func TestMigrateV1ToolMetadataAndPersistence(t *testing.T) {
 		t.Fatalf("tool metadata lost: %+v %v", messages, err)
 	}
 	var version int
-	if err := reopened.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+	if err := reopened.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != SchemaVersion {
 		t.Fatalf("version=%d %v", version, err)
 	}
 }

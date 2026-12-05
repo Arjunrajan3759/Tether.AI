@@ -30,6 +30,9 @@ func (c *OpenAIClient) ChatCompletion(ctx context.Context, req ChatRequest) (<-c
 	if req.Model == "" {
 		return nil, fmt.Errorf("model is required")
 	}
+	if err := validateContent(req.Messages); err != nil {
+		return nil, err
+	}
 	definitions, allowed, err := prepareTools(req.Tools)
 	if err != nil {
 		return nil, err

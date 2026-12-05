@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tether-ai/tether/internal/attachment"
+	"github.com/tether-ai/tether/internal/attachment/extractors"
 	"github.com/tether-ai/tether/internal/config"
 	"github.com/tether-ai/tether/internal/conversation"
 	"github.com/tether-ai/tether/internal/desktop"
@@ -96,6 +98,17 @@ func run() error {
 		return err
 	}
 	defer store.Close()
+	attachments, err := attachment.New(context.Background(), paths.DataDir, store, cfg.Attachments.MaxFileBytes)
+	if err != nil {
+		return fmt.Errorf("initialize attachments: %w", err)
+	}
+	if err = attachments.ConfigureLimits(context.Background(), attachment.Limits{MaxConversationBytes: cfg.Attachments.MaxConversationBytes, MaxTotalBytes: cfg.Attachments.MaxTotalBytes, ExtractionTimeout: cfg.Attachments.ExtractionTimeout}); err != nil {
+		return err
+	}
+	if err = attachments.EnableExtraction(context.Background(), attachment.ExtractOptions{MaxPages: cfg.Attachments.MaxPages, MaxTextBytes: cfg.Attachments.MaxTextBytes, MaxImageBytes: cfg.Attachments.MaxImageBytes, MaxImagePixels: cfg.Attachments.MaxImagePixels}, extractors.Text{}, extractors.PDF{}, extractors.Image{}, extractors.Office{}); err != nil {
+		return err
+	}
+	defer attachments.Close()
 	for _, endpoint := range []config.ProviderConfig{
 		{Name: "ollama", URL: cfg.Providers.Ollama},
 		{Name: "lmstudio", URL: cfg.Providers.LMStudio},
@@ -157,7 +170,7 @@ func run() error {
 			}
 		}
 	}
-	handler := server.New(server.Options{Dev: cfg.Dev, Timeout: cfg.DiscoveryTimeout, Discovery: registeredDiscovery{}, Resolver: registeredDiscovery{}, Store: store, Runtime: &runtime.OpenAIClient{}, Skills: registry, Static: static, ToolSupport: cfg.ToolSupport})
+	handler := server.New(server.Options{Dev: cfg.Dev, Timeout: cfg.DiscoveryTimeout, Discovery: registeredDiscovery{}, Resolver: registeredDiscovery{}, Store: store, Runtime: &runtime.OpenAIClient{}, Skills: registry, Static: static, ToolSupport: cfg.ToolSupport, VisionSupport: cfg.VisionSupport, Attachments: attachments, MaxAttachmentBytes: cfg.Attachments.MaxFileBytes, MaxAttachmentPromptBytes: cfg.Attachments.MaxPromptBytes})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}

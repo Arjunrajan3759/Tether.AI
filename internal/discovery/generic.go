@@ -32,7 +32,9 @@ func (p *GenericProvider) Discover(ctx context.Context) ([]Model, error) {
 	}
 	var payload struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID             string          `json:"id"`
+			Capabilities   json.RawMessage `json:"capabilities"`
+			SupportsVision json.RawMessage `json:"supports_vision"`
 		} `json:"data"`
 	}
 	if err := getJSON(ctx, base+"/models", &payload); err != nil {
@@ -51,7 +53,26 @@ func (p *GenericProvider) Discover(ctx context.Context) ([]Model, error) {
 			continue
 		}
 		seen[item.ID] = true
-		models = append(models, Model{ID: p.Name() + "/" + item.ID, Name: item.ID, Provider: p.Name(), endpoint: base})
+		model := Model{ID: p.Name() + "/" + item.ID, Name: item.ID, Provider: p.Name(), endpoint: base}
+		if len(item.Capabilities) > 0 {
+			supported := false
+			var capabilities []string
+			if json.Unmarshal(item.Capabilities, &capabilities) == nil {
+				for _, capability := range capabilities {
+					supported = supported || capability == "vision"
+				}
+			}
+			model.Metadata = map[string]string{"supports_vision": fmt.Sprint(supported)}
+		}
+		if len(item.SupportsVision) > 0 {
+			if model.Metadata == nil {
+				model.Metadata = map[string]string{}
+			}
+			var supported bool
+			_ = json.Unmarshal(item.SupportsVision, &supported)
+			model.Metadata["supports_vision"] = fmt.Sprint(supported)
+		}
+		models = append(models, model)
 	}
 	return models, nil
 }

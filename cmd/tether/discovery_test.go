@@ -1,9 +1,12 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -17,9 +20,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tether-ai/tether/internal/attachment"
 	"github.com/tether-ai/tether/internal/config"
 	"github.com/tether-ai/tether/internal/conversation"
 	"github.com/tether-ai/tether/internal/discovery"
+	inference "github.com/tether-ai/tether/internal/runtime"
 	"github.com/tether-ai/tether/internal/skills"
 	examples "github.com/tether-ai/tether/skills"
 	"gopkg.in/yaml.v3"
@@ -31,13 +36,54 @@ func TestConfiguredDiscoveryBinary(t *testing.T) {
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/chat/completions" {
 			var payload struct {
-				Messages []struct {
-					Content string `json:"content"`
-				} `json:"messages"`
-				Tools []json.RawMessage `json:"tools"`
+				Messages []inference.Message `json:"messages"`
+				Tools    []json.RawMessage   `json:"tools"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 				t.Error(err)
+			}
+			attachmentBlocks := 0
+			for _, message := range payload.Messages {
+				if strings.Contains(message.Content, "staged attachment only") {
+					attachmentBlocks++
+					if !strings.Contains(message.Content, "[Attachment: notes.txt") {
+						t.Error("attachment source marker missing")
+					}
+				}
+			}
+			last := ""
+			if len(payload.Messages) > 0 {
+				last = payload.Messages[len(payload.Messages)-1].Content
+			}
+			if last == "image check" || last == "image plain check" {
+				imageParts := 0
+				omitted := false
+				for _, message := range payload.Messages {
+					omitted = omitted || strings.Contains(message.Content, "selected model does not support vision")
+					for _, part := range message.ContentParts {
+						if part.Type == "image_url" {
+							imageParts++
+						}
+					}
+				}
+				if last == "image check" && imageParts != 1 {
+					t.Errorf("compiled binary omitted vision image: %d", imageParts)
+				}
+				if last == "image plain check" && (imageParts != 0 || !omitted) {
+					t.Error("compiled binary sent image to text-only model or omitted fallback")
+				}
+			} else if last == "office check" {
+				found := false
+				for _, message := range payload.Messages {
+					if strings.Contains(message.Content, "OFFICE_ORCHID") {
+						found = message.Role == "user" && strings.Contains(message.Content, "[Attachment: notes.docx")
+					}
+				}
+				if !found {
+					t.Error("compiled binary omitted marked Office content")
+				}
+			} else if attachmentBlocks != 1 {
+				t.Errorf("expected one ready attachment block, got %d", attachmentBlocks)
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			if len(payload.Messages) > 0 && payload.Messages[len(payload.Messages)-1].Content == "request tool" {
@@ -80,12 +126,15 @@ func TestConfiguredDiscoveryBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Defaults()
+	cfg.Attachments.MaxConversationBytes = 1 << 20
+	cfg.Attachments.MaxTotalBytes = 16 << 20
 	cfg.Providers.Ollama = ""
 	cfg.Providers.LMStudio = fixture.URL
 	cfg.Providers.LlamaCPP, cfg.Providers.LocalAI, cfg.Providers.TextGen = "", "", ""
 	cfg.Providers.KoboldCPP, cfg.Providers.TabbyAPI = "", ""
 	cfg.Providers.Custom = []config.ProviderConfig{{Name: "custom", URL: fixture.URL + "/v1"}}
 	cfg.ToolSupport = map[string]bool{"custom/echo": true}
+	cfg.VisionSupport = map[string]bool{"custom/echo": true}
 	if err := skills.Bootstrap(paths.SkillsDir, examples.Files); err != nil {
 		t.Fatal(err)
 	}
@@ -213,6 +262,48 @@ func TestConfiguredDiscoveryBinary(t *testing.T) {
 	if err := json.Unmarshal(created, &conv); err != nil || conv.ID == "" {
 		t.Fatalf("curl create: %s %v", created, err)
 	}
+	// M1 shipped-binary acceptance: staged attachments must not change existing
+	// string-message/tool inference. Files and DB are confined to this temp home.
+	attachmentFile := filepath.Join(root, "notes.txt")
+	if err := os.WriteFile(attachmentFile, []byte("staged attachment only"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	uploadCall := exec.CommandContext(ctx, curl, "--silent", "--show-error", "--fail", "--max-time", "5", "-F", "file=@"+attachmentFile+";type=text/plain", "http://"+address+"/api/conversations/"+conv.ID+"/attachments")
+	uploaded, err := uploadCall.CombinedOutput()
+	if err != nil {
+		t.Fatalf("curl attachment upload: %v %s", err, uploaded)
+	}
+	var staged attachment.Attachment
+	if err = json.Unmarshal(uploaded, &staged); err != nil || staged.ID == "" || staged.Status != "processing" {
+		t.Fatalf("curl attachment metadata: %s %v", uploaded, err)
+	}
+	extractedReady := false
+	for attempt := 0; attempt < 60; attempt++ {
+		metadata := runCurl("/api/attachments/"+staged.ID, "")
+		if err = json.Unmarshal(metadata, &staged); err != nil {
+			t.Fatal(err)
+		}
+		if staged.Status == "error" {
+			t.Fatalf("attachment extraction failed: %s", metadata)
+		}
+		if staged.Status == "ready" {
+			extractedReady = true
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !extractedReady {
+		t.Fatal("attachment did not become ready")
+	}
+	attachmentsJSON := runCurl("/api/conversations/"+conv.ID+"/attachments", "")
+	if !bytes.Contains(attachmentsJSON, []byte(staged.ID)) {
+		t.Fatalf("curl attachment list: %s", attachmentsJSON)
+	}
+	quotaCall := exec.CommandContext(ctx, curl, "--silent", "--show-error", "--max-time", "5", "--write-out", "\n%{http_code}", "-F", "file=@"+attachmentFile+";type=text/plain", "http://"+address+"/api/conversations/"+conv.ID+"/attachments")
+	quotaReply, quotaErr := quotaCall.CombinedOutput()
+	if quotaErr != nil || !bytes.HasSuffix(quotaReply, []byte("507")) || !bytes.Contains(quotaReply, []byte(`"code":"attachment_conversation_quota_exceeded"`)) {
+		t.Fatalf("compiled quota rejection: %v %s", quotaErr, quotaReply)
+	}
 	chatBody, _ := json.Marshal(map[string]string{"conversation_id": conv.ID, "message": "hello"})
 	stream := runCurl("/api/chat/stream", string(chatBody))
 	if !bytes.Contains(stream, []byte("event: token")) || !bytes.Contains(stream, []byte("event: done")) {
@@ -233,5 +324,100 @@ func TestConfiguredDiscoveryBinary(t *testing.T) {
 	toolStream := runCurl("/api/chat/stream", string(toolBody))
 	if !bytes.Contains(toolStream, []byte("event: tool_call")) || !bytes.Contains(toolStream, []byte("event: tool_result")) || !bytes.Contains(toolStream, []byte("runner_unavailable")) {
 		t.Fatalf("curl tool surface: %s", toolStream)
+	}
+	deleteCall := exec.CommandContext(ctx, curl, "--silent", "--show-error", "--fail", "--max-time", "5", "-X", "DELETE", "http://"+address+"/api/attachments/"+staged.ID)
+	if deleted, err := deleteCall.CombinedOutput(); err != nil || !bytes.Contains(deleted, []byte(`"deleted":true`)) {
+		t.Fatalf("curl attachment delete: %v %s", err, deleted)
+	}
+	// M4: the shipped executable extracts Office content before UI work begins.
+	var office bytes.Buffer
+	archive := zip.NewWriter(&office)
+	for name, content := range map[string]string{
+		"[Content_Types].xml": `<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+		"_rels/.rels":         `<Relationships><Relationship Id="main" Target="word/document.xml"/></Relationships>`,
+		"word/document.xml":   `<document><p><t>OFFICE_ORCHID</t></p></document>`,
+	} {
+		entry, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = io.WriteString(entry, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	officeFile := filepath.Join(root, "notes.docx")
+	if err := os.WriteFile(officeFile, office.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	call := exec.CommandContext(ctx, curl, "--silent", "--show-error", "--fail", "--max-time", "5", "-F", "file=@"+officeFile+";type=application/vnd.openxmlformats-officedocument.wordprocessingml.document", "http://"+address+"/api/conversations/"+conv.ID+"/attachments")
+	data, err = call.CombinedOutput()
+	if err != nil {
+		t.Fatalf("curl Office upload: %v %s", err, data)
+	}
+	var document attachment.Attachment
+	if err = json.Unmarshal(data, &document); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 0; attempt < 60; attempt++ {
+		data = runCurl("/api/attachments/"+document.ID, "")
+		if err = json.Unmarshal(data, &document); err != nil {
+			t.Fatal(err)
+		}
+		if document.Status == "ready" || document.Status == "error" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if document.Status != "ready" {
+		t.Fatalf("compiled Office extraction failed: %s", data)
+	}
+	officeRequest, _ := json.Marshal(map[string]string{"conversation_id": conv.ID, "message": "office check"})
+	if reply := runCurl("/api/chat/stream", string(officeRequest)); !bytes.Contains(reply, []byte("event: done")) {
+		t.Fatalf("Office stream: %s", reply)
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	pictureFile := filepath.Join(root, "picture.png")
+	if err := os.WriteFile(pictureFile, picture.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ model, message string }{{"custom/echo", "image check"}, {"lmstudio/echo", "image plain check"}} {
+		created := runCurl("/api/conversations", `{"model_id":"`+tc.model+`"}`)
+		var imageConversation conversation.Conversation
+		if err := json.Unmarshal(created, &imageConversation); err != nil {
+			t.Fatal(err)
+		}
+		call := exec.CommandContext(ctx, curl, "--silent", "--show-error", "--fail", "--max-time", "5", "-F", "file=@"+pictureFile+";type=image/png", "http://"+address+"/api/conversations/"+imageConversation.ID+"/attachments")
+		data, err := call.CombinedOutput()
+		if err != nil {
+			t.Fatalf("curl image upload: %v %s", err, data)
+		}
+		var photo attachment.Attachment
+		if err = json.Unmarshal(data, &photo); err != nil {
+			t.Fatal(err)
+		}
+		for attempt := 0; attempt < 60; attempt++ {
+			data = runCurl("/api/attachments/"+photo.ID, "")
+			if err = json.Unmarshal(data, &photo); err != nil {
+				t.Fatal(err)
+			}
+			if photo.Status == "ready" || photo.Status == "error" {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if photo.Status != "ready" || len(photo.Extracted) != 1 || photo.Extracted[0].Meta["thumbnail"] == "" {
+			t.Fatalf("compiled image preparation failed: %s", data)
+		}
+		request, _ := json.Marshal(map[string]string{"conversation_id": imageConversation.ID, "message": tc.message})
+		reply := runCurl("/api/chat/stream", string(request))
+		if !bytes.Contains(reply, []byte("event: done")) {
+			t.Fatalf("curl vision stream=%s", reply)
+		}
 	}
 }

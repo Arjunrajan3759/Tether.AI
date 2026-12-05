@@ -1,22 +1,16 @@
-header { height: 64px; min-height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; gap: 16px; }
-.header-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-.dev-badge { font-size: 11px; color: var(--text2); background: var(--active); border-radius: 6px; padding: 5px 8px; white-space: nowrap; }
-.model-picker { position: relative; min-width: 0; flex: 1; }
-.model-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
-.model-trigger { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; text-align: left; font-size: 14px; font-weight: 500; color: var(--text2); }
-.model-selection { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-provider { color: var(--muted); font-size: 13px; font-weight: 400; white-space: nowrap; }
-.model-options { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: min(440px, calc(100vw - 48px)); max-height: min(320px, 60dvh); overflow-y: auto; background: var(--card); border: 1px solid var(--line2); border-radius: 14px; padding: 6px; box-shadow: 0 4px 24px var(--shadow); }
-.model-options [role=option] { display: block; width: 100%; border: 0; background: transparent; text-align: left; overflow-wrap: anywhere; font-size: 14px; padding: 10px 12px; }
-.model-options [role=option] small { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; }
-.model-options [aria-selected=true], .model-options .highlighted { background: var(--active); }
-.model-options :is([aria-selected=true], .highlighted) small { color: var(--text2); }
-@media (max-width: 759px) {
-  header { padding: 0 12px; gap: 4px; }
-  .header-actions { gap: 4px; }
-  .model-trigger { padding: 0 8px; }
-  .model-provider { display: none; }
-  .model-options { left: -44px; }
-  .dev-badge { max-width: 44px; white-space: normal; padding: 3px; }
-}
+/* Functional menu attached to the reference model trigger. */
+.top{flex-shrink:0}
+.model-picker{position:relative;min-width:0}
+.model-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.model-trigger{max-width:100%}
+.model-selection{display:flex;align-items:baseline;gap:8px;min-width:0}
+.model .model-selection,.model .model-name{color:var(--text2);font-weight:500}
+.model-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-provider{white-space:nowrap}
+.model-options{position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:min(440px,calc(100vw - 48px));max-height:min(320px,60dvh);overflow-y:auto;background:var(--card);border:1px solid var(--line2);border-radius:14px;padding:6px;box-shadow:0 4px 24px var(--shadow)}
+.model-options [role=option]{display:block;width:100%;text-align:left;overflow-wrap:anywhere;font-size:14px;padding:10px 12px;border-radius:10px}
+.model-options [role=option] small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
+.model-options [aria-selected=true],.model-options .highlighted{background:var(--active)}
+.header-actions{margin-left:auto}
+.dev-badge{font-size:11px;color:var(--text2);background:var(--active);border-radius:6px;padding:5px 8px;white-space:nowrap}
+@media(max-width:759px){.top{padding:0 12px;gap:4px}.model-picker{flex:1}.model-trigger{padding:0 8px}.model-provider{display:none}.model-options{left:-44px}.dev-badge{max-width:44px;white-space:normal;padding:3px}}

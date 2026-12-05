@@ -1,0 +1,30 @@
+{
+  "binary": "C:\\Users\\91961\\AppData\\Local\\Programs\\Tether\\Tether.exe",
+  "isolatedData": true,
+  "results": [
+    {
+      "theme": "light",
+      "newChat": true,
+      "send": true,
+      "stream": true,
+      "stopAndPartial": true,
+      "slash": true,
+      "delete": true,
+      "clear": true,
+      "refresh": true,
+      "themePersistence": true
+    },
+    {
+      "theme": "dark",
+      "newChat": true,
+      "send": true,
+      "stream": true,
+      "stopAndPartial": true,
+      "slash": true,
+      "delete": true,
+      "clear": true,
+      "refresh": true,
+      "themePersistence": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "build": "PASS: npm --prefix web run build",
+  "e2e": "PASS: 18/18, including opt-in real managed Ollama desktop test",
+  "go": "PASS: CGO_ENABLED=0 go test -count=1 ./...; live Ollama discovery/runtime gates enabled",
+  "priorAttempt": "One cancellation test timed out during concurrent verification runs. The standalone full Go rerun passed; no backend code was changed.",
+  "visual": "Zero differing pixels across the full screenshot at 1280x800 and 1920x1000 in light and dark, after loading the requested local fonts into the reference for comparison.",
+  "fontCaveat": "The supplied reference does not load its named fonts. Raw reference screenshots use Windows fallbacks. Font-normalized reference screenshots load the exact same local Inter and JetBrains Mono files as the app, without changing the reference HTML on disk.",
+  "sourceFilesChanged": [
+    "web/dist/index.html",
+    "web/e2e/chat.spec.js",
+    "web/e2e/desktop.spec.js",
+    "web/e2e/devmode.spec.js",
+    "web/src/App.svelte",
+    "web/src/Icon.svelte",
+    "web/src/ModelPicker.svelte",
+    "web/src/composer.css",
+    "web/src/conversation.css",
+    "web/src/header.css",
+    "web/src/shell.css",
+    "web/src/theme.css",
+    "web/src/tokens.css"
+  ],
+  "existingChanges": "Pre-existing backend/document changes were left untouched. App.svelte script block is byte-for-byte unchanged from the starting version. API client, stores, SSE handling, dependencies, config, build setup and desktop source were not edited."
+}

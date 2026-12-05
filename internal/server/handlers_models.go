@@ -18,5 +18,18 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 	if statuses == nil {
 		statuses = []discovery.ProviderStatus{}
 	}
-	writeJSON(w, 200, map[string]any{"models": models, "provider_status": statuses})
+	views := make([]discovery.Model, len(models))
+	copy(views, models)
+	for i, model := range models {
+		metadata := make(map[string]string, len(model.Metadata)+1)
+		for key, value := range model.Metadata {
+			metadata[key] = value
+		}
+		metadata["supports_vision"] = "false"
+		if s.vision.Capable(model.ID, model) {
+			metadata["supports_vision"] = "true"
+		}
+		views[i].Metadata = metadata
+	}
+	writeJSON(w, 200, map[string]any{"models": views, "provider_status": statuses})
 }

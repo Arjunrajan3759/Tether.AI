@@ -1,0 +1,106 @@
+[
+  {
+    "w": 1280,
+    "t": "light",
+    "diff": {
+      "full": {
+        "pixels": 0,
+        "box": null
+      },
+      "sidebar": {
+        "pixels": 0,
+        "box": null
+      },
+      "header": {
+        "pixels": 0,
+        "box": null
+      },
+      "messages": {
+        "pixels": 0,
+        "box": null
+      },
+      "composer": {
+        "pixels": 0,
+        "box": null
+      }
+    }
+  },
+  {
+    "w": 1280,
+    "t": "dark",
+    "diff": {
+      "full": {
+        "pixels": 0,
+        "box": null
+      },
+      "sidebar": {
+        "pixels": 0,
+        "box": null
+      },
+      "header": {
+        "pixels": 0,
+        "box": null
+      },
+      "messages": {
+        "pixels": 0,
+        "box": null
+      },
+      "composer": {
+        "pixels": 0,
+        "box": null
+      }
+    }
+  },
+  {
+    "w": 1920,
+    "t": "light",
+    "diff": {
+      "full": {
+        "pixels": 0,
+        "box": null
+      },
+      "sidebar": {
+        "pixels": 0,
+        "box": null
+      },
+      "header": {
+        "pixels": 0,
+        "box": null
+      },
+      "messages": {
+        "pixels": 0,
+        "box": null
+      },
+      "composer": {
+        "pixels": 0,
+        "box": null
+      }
+    }
+  },
+  {
+    "w": 1920,
+    "t": "dark",
+    "diff": {
+      "full": {
+        "pixels": 0,
+        "box": null
+      },
+      "sidebar": {
+        "pixels": 0,
+        "box": null
+      },
+      "header": {
+        "pixels": 0,
+        "box": null
+      },
+      "messages": {
+        "pixels": 0,
+        "box": null
+      },
+      "composer": {
+        "pixels": 0,
+        "box": null
+      }
+    }
+  }
+]

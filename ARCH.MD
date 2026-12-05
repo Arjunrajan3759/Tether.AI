@@ -306,6 +306,122 @@ Migrations are pure-Go functions executed in a transaction together with their u
 
 ## 5. Critical Flows (implementation must match)
 
+### Attachment foundation — Phase M1
+
+Startup opens the existing conversation store and applies migration 3, which adds
+an attachments table and conversation index without rewriting messages/models.
+`attachment.New(ctx, paths.DataDir, store, maxFileBytes)` receives the resolved
+data directory. Only conversation opens SQLite; it implements the attachment-owned
+Repository interface in attachments.go and keeps migration 3 in migrate_attachments.go.
+The proposed attachment/store.go/migrate.go locations in the feature sketch are
+thus implemented under the existing SQL owner, preserving the parent contract.
+
+Attachment metadata includes ID, conversation ID, sanitized filename, canonical
+MIME, byte size, relative path, pending/processing/ready/error state, error text,
+extracted parts and creation time. Relative paths follow
+`attachments/{conversation_id}/{attachment_id}_{sanitized_filename}` under DataDir
+and are omitted from HTTP JSON. SQL constraints reject absolute/traversing paths;
+filesystem access additionally checks canonical IDs/paths and rejects symlinks.
+
+The service validates the declared extension/MIME and up to 512 signature bytes
+before creating a file. It streams to a private temporary file, writes at most
+`attachments.max_file_bytes` (default 83886080), and reads an overflow sentinel
+only into memory. Known oversize service uploads are rejected before reading.
+The HTTP envelope has a separate 64 KiB multipart overhead allowance; Content-Length
+is not trusted as the file size. Exactly one file field is accepted. Rejected,
+interrupted and canceled uploads remove temporary files and uncommitted metadata.
+
+Successful uploads persist pending then conditionally transition to processing.
+In this foundation phase, processing means staged for the future extractor phase;
+no worker is active and extracted is empty. Conditional SQL transitions allow
+pending to processing/error and processing to ready/error, with terminal states.
+No attachment is assembled into inference in M1; existing chat payloads stay
+unchanged, including the tool and slash-command paths.
+
+The server receives an AttachmentService interface, exposes upload/list/metadata/
+delete endpoints, and denies attachment resources unless both socket addresses
+are 127.0.0.1. It uses streaming MultipartReader rather than ParseMultipartForm,
+so multipart parsing does not spill files into a separate system temporary home.
+A 30-second body read deadline bounds slow uploads. No raw download endpoint is
+enabled in M1. Audio/video remain disabled, and no document/image decoding occurs.
+
+The service serializes attachment mutations with a context-aware gate. Existing
+Delete chat/Clear all first cancel and await matching streams, then use the service
+to stage file renames and perform the existing metadata deletion transaction.
+Failure restores staged files; success unlinks them. Cleanup errors are explicit.
+On startup, .upload-* files and unreferenced owned files are removed; .deleting
+files are restored or removed according to committed metadata. This is recovery
+across process interruption, not a cross-filesystem atomic transaction. No new
+background lifetime or desktop shutdown dependency is introduced.
+
+Extraction, aggregate quotas and extraction concurrency/timeout policy remain
+reserved for M2–M5. The configured M1 limit controls individual uploaded bytes only.
+
+### Text and PDF extraction — Phase M2
+
+After constructing the attachment service, main calls EnableExtraction with the
+configured limits and Text/PDF implementations. This freezes a private registry
+and starts exactly two workers; no worker/goroutine is created per upload. Workers
+claim up to three candidate metadata rows under the mutation gate and job mutex,
+then release the gate while parsing. The registered MIME set is supplied to the
+repository as bound query parameters; conversation does not dispatch extractors.
+The existing schema-3 extracted/error/status columns store atomic completion.
+Idle workers wait on a bounded notification channel rather than polling SQLite.
+Uploads and job/removal completion wake the pool; errors use a bounded retry delay.
+Removal flags and job ownership have their own mutex, so a canceled deletion can
+clear its flag without waiting for an unrelated upload to release the file gate.
+
+Jobs have a 20-second context, and cancellation/error persistence gets a separate
+bounded three-second context. Removal marks affected resources unavailable, cancels
+matching jobs, releases the mutation gate while awaiting completion, then uses
+the M1 file/metadata deletion transaction. Workers cannot claim marked resources.
+Main closes the service after HTTP drain and before store.Close, canceling/joining
+all workers. Queued M1 text/PDF processing records are picked up after restart.
+Unsupported staged images/Office records are not selected by this registry.
+
+Text reads only the UTF-8 prefix needed by its configured budget. PDF extraction
+uses a pure-Go ReaderAt parser that resolves only the capped page tree and selected
+text resources. Classic cross-reference tables, cross-reference/object streams,
+Flate/ASCII85/ASCIIHex filters, PNG stream predictors, ToUnicode bfchar/bfrange,
+simple font text operators and Form XObject text are supported. Images are skipped
+without decoding. Encrypted/hybrid-xref PDFs, inline-image content and unsupported
+filters/fonts fail explicitly; there is no OCR or network/binary fallback. Layout
+reconstruction is best-effort text-layer order, not a rendering engine.
+
+PDF guards include 2 MiB per encoded/decoded stream, 8 MiB cumulative decoded and
+content bytes, 16 MiB of syntax work, 250,000 total syntax tokens, 100,000 objects,
+64 structural/reference depth, 16 Form depth, 4,096 page-tree nodes, 256 fonts per
+page, bounded Unicode maps/targets and at most 32 incremental revisions. No entire
+document byte slice or whole-document text API is used. The default cap is 50
+pages; cap/byte truncation emits explicit notices within the file text budget.
+
+Each loop/I/O boundary checks context; the service also verifies extractor output
+is valid UTF-8 text-only data within the output budget before publication. Malformed
+data/panics become attachment error status instead of crashing the app. Resource
+limits are fail-closed; a large but otherwise valid PDF may require a simpler export.
+
+Chat reloads a current attachment snapshot for loopback requests and builds marked
+user-source blocks after replayed history and before the current user question.
+Only ready text parts are included. Filename/page provenance and closing markers
+are counted in a combined prompt budget; any further truncation is explicit.
+The original user command/message is still what SQLite stores. Attachment blocks
+are transient and never replayed from message history, preventing multiplication
+across turns. Runtime Client, provider protocol and tool capability logic are unchanged.
+
+Config defaults: max_pages=50, max_text_bytes=131072, max_prompt_bytes=131072.
+Pages may be configured 1–1000; text/prompt byte budgets 256–1048576. The existing
+upload cap, home policy and relative storage format are unchanged. These are
+extraction/prompt limits, not aggregate storage quotas (M5).
+
+The Svelte shell retains attachment arrays, upload controllers and polling versions
+per conversation. Attach-before-first-send creates a conversation and preserves its
+draft. Picker/drop submits FormData without a JSON Content-Type header; no client
+extractor is present. Polling updates processing chips, while version checks prevent
+stale responses from restoring removed files. Escaped native details/pre previews
+show extracted text. Ready/failed files persist in the same conversation; model
+changes start with a separate attachment set. Send waits on active text/PDF work,
+and teardown/deletion abort pending uploads. Theme and narrow-layout tokens are reused.
+
 ### 5.1 Startup
 1. Parse flags / env.  
 2. `config.ResolvePaths()` → single source of truth.  
@@ -388,7 +504,11 @@ data: {"code":"provider_error","message":"connection refused"}
 
 Frontend must treat unknown event types as ignorable (forward compatibility).
 
-Phase 5 provides a Svelte 5 runes-based shell: model selector, provider status, conversation sidebar, text messages, composer and Stop control. `web/src/api.js` owns same-origin JSON/SSE requests and checks token/error/done framing. Model selection changes POST a new conversation instead of mutating an existing one. The active conversation ID and theme preference are stored in localStorage; messages are always loaded from the backend. Stream completion/error triggers history refresh, and cancellation waits briefly for partial persistence. UI controls are disabled during conflicting operations. Markdown and skill editors remain deferred; Phase 7 adds tool transcript cards to this shell.
+The Svelte 5 shell uses per-conversation reactive sessions: message buffers, drafts, AbortControllers, errors and pending tool state. Changing the visible chat does not cancel another session or change its callbacks' target. Completion refreshes only that session and the conversation list; deleted sessions are tombstoned locally to prevent late callbacks restoring them. Startup never reopens an old chat; localStorage stores only theme/model preferences and removes the legacy active-chat key. New chat resets the view without creating an empty database record; sending creates the record when needed. Model changes continue to POST a new conversation.
+
+Assistant Markdown is lexed with marked; DOMPurify sanitizes generated HTML before rendering. Top-level code tokens render as Svelte CodeBlock components with highlighted, sanitized markup and exact raw-code Copy actions. Remote media/active HTML are forbidden. Whole-response copy preserves original Markdown. User messages remain escaped plain text. Theme variables style the custom keyboard-navigable model listbox, scroll surfaces and code panels.
+
+The additive conversation.Deleter interface contains Delete(ctx,id) and Clear(ctx). SQLiteStore implements both in transactions, deleting messages before metadata to respect foreign keys; secure_delete is enabled and schema stays 2. DELETE /api/conversations/{id} and DELETE /api/conversations return {deleted:true}. Server activity entries hold cancel/done pairs. A deletion gate blocks matching new streams, cancels and awaits existing streams including partial saves, then deletes. Clear increments a generation counter so creation requests already awaiting discovery cannot create a late record after deletion commits; new creation is also blocked during Clear. Failed/timeout cancellations return errors instead of claiming deletion. UI confirmation precedes irreversible API calls and removal from local sessions/drafts. Subsequent Get/Append on a deleted ID returns ErrNotFound; deleted context cannot be replayed.
 
 ---
 
@@ -518,9 +638,13 @@ The source checkout is not needed to launch the installed executable. The comman
 never changes its working directory; home paths still go through ResolvePaths.
 
 The header theme toggle sets data-theme on the document root and stores
-tether.theme in localStorage, alongside the existing selected conversation ID.
+tether.theme in localStorage, alongside the selected model preference.
 An early index.html script chooses the saved theme or OS preference before paint.
 CSS semantic tokens cover light/dark controls, messages, errors and tool cards.
+The palette is neutral onyx/white/grays throughout, including focus/send/status
+colors. The supplied local SVG lockup is bundled with the frontend unchanged;
+CSS inversion/blending adapts its black background and white artwork for each
+theme. A matching monochrome mark replaces the starter favicon.
 The renderer profile preserves these preferences under the resolved home; a
 stable listen port preserves the localStorage origin between desktop launches.
 
@@ -543,6 +667,108 @@ the target and CGO_ENABLED=0. It also accepts individual OS/architecture targets
 and an optional -go executable. Direct use requires prebuilt frontend assets.
 
 ---
+
+## M3 image pipeline and capability boundary
+
+M3 extends M2's frozen extractor registry and two-worker lifecycle with image
+normalization. SQLite remains owned by conversation, schema stays 3, and original
+files retain DataDir-relative paths. Bounded normalized JPEG and thumbnail data
+URLs live in existing extracted JSON; there are no derivative filesystem paths.
+Reopen, removal, cancellation/join and chat deletion use the existing lifecycle.
+
+Image admission applies the smaller of the file cap and an 8 MiB image cap, plus
+eight images per conversation. Configuration may tighten the 16 MiPixel default;
+an 8192-pixel side ceiling and pre-decode dimensions checks remain fixed. Output
+is at most 1536 pixels/512 KiB, with thumbnails at most 256 pixels/64 KiB. GIF uses
+its first frame, animated WebP is rejected, and alpha composites onto white.
+WebP RIFF/frame checks precede the pure-Go decoder; its retained source, license
+and update procedure are recorded in internal/attachment/imagecodec/PROVENANCE.md.
+
+The server's immutable vision registry evaluates the conversation model:
+vision_support config override, then explicit discovery metadata (false vetoes
+heuristics), then conservative known families, otherwise false. Models API returns
+copied metadata with the same effective capability for the UI. No provider routing
+branch or mutable global capability state is added.
+
+Each loopback turn reloads ready attachments. A capable model gets a transient
+marked user-source content array containing text and bounded JPEG image_url parts;
+a text-only model gets a string omission notice. The original question and stored
+history remain strings. runtime.Message has additive ContentParts serialization
+and validates a request-wide eight-image limit before HTTP; Client signatures and
+SSE decoding are unchanged. No remote image URLs are accepted. Frontend thumbnails,
+prepared-image previews and capability warnings use the existing attachment API.
+Office/OCR/audio/video and aggregate quotas remain deferred to later phases.
+
+## M4 Office extraction boundary
+
+extractors.Office implements the existing Extractor interface using archive/zip
+and encoding/xml. Startup adds it to M2/M3's immutable registry; the two workers,
+20-second deadline, cancellation/join before removal/shutdown and ready-only
+transient prompt assembly stay unchanged. Schema remains 3; no SQLite ownership,
+runtime serialization, provider routing or storage path change is introduced.
+
+Central-directory preflight bounds indexing before archive/zip constructs its
+index: 4096 entries, 8 MiB directory metadata, 16 MiB expanded per entry and
+64 MiB total declared expanded bytes. Actual entry reads also share a 64 MiB cap.
+ZIP64/split/encrypted archives, unsupported compression, unsafe/duplicate paths,
+bad consumed-entry checksums and malformed XML fail visibly. No entries are
+extracted to filesystem paths. XML has 128-level/500000-token per-part bounds,
+rejects directives/custom entities and checks context throughout traversal.
+
+Content-type metadata and the root relationship must identify the expected main
+document for the uploaded extension. DOCX traverses body/table text, PPTX resolves
+slides in presentation order, and XLSX resolves sheets in workbook order with
+bounded shared strings (8 MiB/100000 items), inline strings and cached values.
+External relationships are never fetched; required external slides/sheets fail.
+Only conventional OOXML part locations are supported, without formula execution,
+layout rendering, OCR, embedded objects or linked-document access.
+
+The existing max_pages limit counts DOCX explicit/rendered page-break units,
+PPTX slides and XLSX worksheets. DOCX physical pagination is not inferred; files
+without breaks remain bounded by text/archive caps. Text extraction reserves
+128 bytes for explicit truncation notices inside max_text_bytes. Each part has
+page/unit metadata, with sheet/cell labels for XLSX. The existing prompt builder
+adds filename/source markers and applies the combined turn budget. Office types
+use the same upload/poll/status/remove/escaped-preview UI and conversation isolation.
+Audio/video and aggregate quotas remain deferred to M5.
+
+## M5 quota admission and bounded cleanup
+
+Every attachment.Service enables default Limits (500 MiB per conversation, 2 GiB
+per resolved home, 20-second extraction deadline). ConfigureLimits can override
+these only at startup before uploads/workers; configuration accepts byte quotas
+1–1099511627776 and deadlines 1ms–20s. The existing mutation gate keeps admission,
+streaming file writes, insertion and rollback serialized. It bounds active upload
+IO to one, independently of the two extraction workers.
+
+Before writing a temporary file, the service queries conversation-owned SQL usage
+under that gate and reserves room for the incoming prepared result. Each charge is
+original bytes + max(actual extracted JSON bytes, a per-record allowance). Text
+allowance is 6*max_text_bytes + 128*(max_pages+2) + 4096, covering JSON escaping and
+metadata; image allowance is base64 capacity for prepared JPEG/thumbnail caps plus
+4096. Ready/error/empty records retain this charge until removed. Usage is derived
+from persisted metadata, with no mutable quota cache or new schema. Prepared JSON
+is checked against its reservation before completion. Existing larger results are
+charged in full when limits change; existing files are preserved even over quota.
+
+Unknown-length streams write only the minimum of available quota and existing
+file/image caps, then read one overflow byte into memory. Typed conversation/total
+quota errors map to HTTP 507 and explain removal/retry; rollback/deletion releases
+charges through existing metadata operations. This is logical storage accounting,
+not measurement of SQLite allocated pages, filesystem overhead, backups or free
+disk space. It assumes the existing single owning application process for a home.
+
+Repository adds AttachmentUsage (SQL aggregate, payloads stay out of Go) and
+ListAttachmentFiles (metadata-only projection for image-count/deletion/clear).
+This prevents collection cleanup from materializing every prepared image/document.
+SQL stays in conversation; paths, staging recovery and cancellation/join stay in
+attachment. Store/Client/Provider interfaces and schema 3 remain unchanged.
+
+Extraction keeps two workers, bounded notifications and per-job context deadlines.
+Timeout/cancellation messages are bounded and actionable; part-count, metadata
+and serialized-result limits complement the existing text/image bounds. Existing
+source markers/truncation notices and non-ready exclusion remain unchanged.
+Audio/video remain unsupported; no external tools, providers or protocols are added.
 
 ## 12. Implementation Sequence (agents must follow)
 

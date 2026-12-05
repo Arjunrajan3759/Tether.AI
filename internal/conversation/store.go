@@ -19,3 +19,9 @@ type Store interface {
 	Get(ctx context.Context, id string) (Conversation, []Message, error)
 	Append(ctx context.Context, id string, msg Message) error
 }
+
+// Deleter is the explicit permanent-removal surface, separate from chat storage.
+type Deleter interface {
+	Delete(ctx context.Context, id string) error
+	Clear(ctx context.Context) error
+}

@@ -21,10 +21,19 @@ function processes() {
 
 function ownedProcesses() {
   const all = processes()
-  const owned = new Set([child.pid])
+  const started = item => Number(item.CreationDate.match(/-?\d+/)[0])
+  const root = all.find(item => item.ProcessId === child.pid)
+  const owned = new Map(root ? [[root.ProcessId, root]] : [])
   for (let changed = true; changed;) {
     changed = false
-    for (const item of all) if (owned.has(item.ParentProcessId) && !owned.has(item.ProcessId)) { owned.add(item.ProcessId); changed = true }
+    for (const item of all) {
+      const parent = owned.get(item.ParentProcessId)
+      // Windows reuses PIDs. A process older than its alleged parent belongs
+      // to a previous PID owner, not this isolated application's process tree.
+      if (parent && started(item) >= started(parent) && !owned.has(item.ProcessId)) {
+        owned.set(item.ProcessId, item); changed = true
+      }
+    }
   }
   return all.filter(item => owned.has(item.ProcessId))
 }
@@ -64,7 +73,10 @@ async function launch(managed = false) {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
   browser = await chromium.connectOverCDP(`http://${debugAddress}`)
-  const page = browser.contexts()[0].pages()[0]
+  // The CDP endpoint can answer before WebView2 creates its first page.
+  // Synchronize the fixture before asserting the application URL.
+  await expect.poll(() => browser.contexts().flatMap(context => context.pages()).length, { timeout: 10000 }).toBeGreaterThan(0)
+  const page = browser.contexts().flatMap(context => context.pages())[0]
   await expect(page).toHaveURL(`http://${apiAddress}/`)
   return page
 }
@@ -135,7 +147,7 @@ test('native window loads chat, saves theme/history across relaunch, and close s
   page = await launch()
   await expect(page.getByRole('button', { name: 'Dark theme', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('article')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Hello native app fixture/native-echo', exact: true }).click()
+  await page.getByRole('button', { name: 'Hello native app', exact: true }).click()
   await expect(page.getByRole('article', { name: 'assistant message' })).toContainText('Hello from the native app')
   await closeNative(page)
   expect(errors).toEqual([])

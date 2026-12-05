@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tether-ai/tether/internal/attachment"
 	"github.com/tether-ai/tether/internal/discovery"
 	"gopkg.in/yaml.v3"
 )
@@ -29,24 +30,46 @@ type Providers struct {
 	Custom    []ProviderConfig `yaml:"custom"`
 }
 type Config struct {
+	Attachments struct {
+		MaxFileBytes         int64         `yaml:"max_file_bytes"`
+		MaxPages             int           `yaml:"max_pages"`
+		MaxTextBytes         int           `yaml:"max_text_bytes"`
+		MaxPromptBytes       int           `yaml:"max_prompt_bytes"`
+		MaxImageBytes        int64         `yaml:"max_image_bytes"`
+		MaxImagePixels       int64         `yaml:"max_image_pixels"`
+		MaxConversationBytes int64         `yaml:"max_conversation_bytes"`
+		MaxTotalBytes        int64         `yaml:"max_total_bytes"`
+		ExtractionTimeout    time.Duration `yaml:"extraction_timeout"`
+	} `yaml:"attachments"`
 	Listen           string          `yaml:"listen"`
 	Dev              bool            `yaml:"dev"`
 	DevFrontend      string          `yaml:"dev_frontend,omitempty"`
 	DiscoveryTimeout time.Duration   `yaml:"discovery_timeout"`
 	Providers        Providers       `yaml:"providers"`
 	ToolSupport      map[string]bool `yaml:"tool_support,omitempty"`
+	VisionSupport    map[string]bool `yaml:"vision_support,omitempty"`
 	Skills           struct {
 		RunnersEnabled bool `yaml:"runners_enabled"`
 	} `yaml:"skills"`
 }
 
 func Defaults() Config {
-	return Config{Listen: "127.0.0.1:8080", DiscoveryTimeout: discovery.DefaultTimeout, Providers: Providers{
+	cfg := Config{Listen: "127.0.0.1:8080", DiscoveryTimeout: discovery.DefaultTimeout, Providers: Providers{
 		Ollama: discovery.DefaultOllamaURL, LMStudio: discovery.DefaultLMStudioURL,
 		LlamaCPP: discovery.DefaultLlamaCPPURL, LocalAI: discovery.DefaultLocalAIURL,
 		TextGen: discovery.DefaultTextGenURL, KoboldCPP: discovery.DefaultKoboldCPPURL,
 		TabbyAPI: discovery.DefaultTabbyAPIURL, Custom: []ProviderConfig{},
 	}}
+	cfg.Attachments.MaxFileBytes = attachment.DefaultMaxFileBytes
+	cfg.Attachments.MaxPages = attachment.DefaultMaxPages
+	cfg.Attachments.MaxTextBytes = attachment.DefaultMaxTextBytes
+	cfg.Attachments.MaxPromptBytes = attachment.DefaultMaxTextBytes
+	cfg.Attachments.MaxImageBytes = attachment.DefaultMaxImageBytes
+	cfg.Attachments.MaxImagePixels = attachment.DefaultMaxImagePixels
+	cfg.Attachments.MaxConversationBytes = attachment.DefaultMaxConversationBytes
+	cfg.Attachments.MaxTotalBytes = attachment.DefaultMaxTotalBytes
+	cfg.Attachments.ExtractionTimeout = attachment.DefaultExtractionTimeout
+	return cfg
 }
 
 // Load uses environment > YAML > defaults. Unknown YAML keys are ignored.
@@ -120,6 +143,18 @@ func writeDefaults(path string) error {
 }
 
 func (c Config) validate() error {
+	if err := (attachment.Limits{MaxConversationBytes: c.Attachments.MaxConversationBytes, MaxTotalBytes: c.Attachments.MaxTotalBytes, ExtractionTimeout: c.Attachments.ExtractionTimeout}).Validate(); err != nil {
+		return err
+	}
+	if c.Attachments.MaxImageBytes < 1 || c.Attachments.MaxImageBytes > attachment.DefaultMaxImageBytes || c.Attachments.MaxImagePixels < 1 || c.Attachments.MaxImagePixels > attachment.DefaultMaxImagePixels {
+		return fmt.Errorf("attachments image limits must be positive and no greater than 8388608 bytes / 16777216 pixels")
+	}
+	if c.Attachments.MaxPages <= 0 || c.Attachments.MaxPages > 1000 || c.Attachments.MaxTextBytes < 256 || c.Attachments.MaxTextBytes > 1<<20 || c.Attachments.MaxPromptBytes < 256 || c.Attachments.MaxPromptBytes > 1<<20 {
+		return fmt.Errorf("attachments extraction limits require max_pages 1–1000 and max_text_bytes/max_prompt_bytes 256–1048576")
+	}
+	if c.Attachments.MaxFileBytes <= 0 || c.Attachments.MaxFileBytes > 1<<40 {
+		return fmt.Errorf("attachments.max_file_bytes must be between 1 and 1099511627776")
+	}
 	_, port, err := net.SplitHostPort(c.Listen)
 	if err != nil || strings.TrimSpace(c.Listen) != c.Listen {
 		return fmt.Errorf("listen must be a host:port address")

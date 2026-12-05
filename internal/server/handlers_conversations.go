@@ -30,6 +30,13 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
+		s.activeMu.Lock()
+		generation, clearing := s.generation, s.clearing
+		s.activeMu.Unlock()
+		if clearing {
+			writeError(w, 409, "conversation_busy", "chat history is being cleared")
+			return
+		}
 		var request struct {
 			ModelID string `json:"model_id"`
 			Title   string `json:"title"`
@@ -46,7 +53,14 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 422, "model_unavailable", "the selected model is not available")
 			return
 		}
+		s.activeMu.Lock()
+		if s.clearing || generation != s.generation {
+			s.activeMu.Unlock()
+			writeError(w, 409, "conversation_busy", "chat history is being cleared")
+			return
+		}
 		result, err := s.options.Store.Create(r.Context(), request.ModelID, strings.TrimSpace(request.Title))
+		s.activeMu.Unlock()
 		if err != nil {
 			s.storeError(w, err)
 			return

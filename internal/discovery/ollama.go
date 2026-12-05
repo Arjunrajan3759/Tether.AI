@@ -68,10 +68,12 @@ func (p *OllamaProvider) Discover(ctx context.Context) ([]Model, error) {
 		model := Model{ID: p.Name() + "/" + item.Name, Name: item.Name, Provider: p.Name(), SizeBytes: item.Size, Family: item.Details.Family, Quant: item.Details.Quant, ContextLen: item.Details.ContextLen, endpoint: base + "/v1"}
 		if item.Capabilities != nil {
 			supported := false
+			vision := false
 			for _, capability := range item.Capabilities {
 				supported = supported || capability == "tools"
+				vision = vision || capability == "vision"
 			}
-			model.Metadata = map[string]string{"supports_tools": fmt.Sprint(supported)}
+			model.Metadata = map[string]string{"supports_tools": fmt.Sprint(supported), "supports_vision": fmt.Sprint(vision)}
 		}
 		models = append(models, model)
 	}

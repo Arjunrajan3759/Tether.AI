@@ -44,6 +44,7 @@ func Open(ctx context.Context, path string) (*SQLiteStore, error) {
 	query.Add("_pragma", "foreign_keys(1)")
 	query.Add("_pragma", "busy_timeout(1500)")
 	query.Add("_pragma", "synchronous(FULL)")
+	query.Add("_pragma", "secure_delete(1)")
 	uri.RawQuery = query.Encode()
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {

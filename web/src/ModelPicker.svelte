@@ -30,7 +30,7 @@
 <svelte:window onclick={(event) => { if (open && !trigger?.contains(event.target) && !list?.contains(event.target)) open = false }} />
 <div class="model-picker">
   <span class="model-label" id="model-label">Model</span>
-  <button type="button" class="model-trigger" bind:this={trigger} aria-label="Model" aria-haspopup="listbox" aria-expanded={open} aria-controls="model-options" {disabled} onclick={() => open ? open = false : show()} onkeydown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show() } }}>
+  <button type="button" class="model model-trigger" bind:this={trigger} aria-label="Model" aria-haspopup="listbox" aria-expanded={open} aria-controls="model-options" {disabled} onclick={() => open ? open = false : show()} onkeydown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show() } }}>
     <span class="model-selection">{#if selected}<span class="model-name">{selected.name}</span><span class="model-provider">{selected.provider}</span>{:else}{value ? `${value} (unavailable)` : 'Choose a local model'}{/if}</span><Icon name="chevron" size={14} />
   </button>
   {#if open}

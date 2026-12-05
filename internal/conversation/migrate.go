@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 type migration func(context.Context, *sql.Tx) error
 
@@ -26,7 +26,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if version < 0 {
 		return fmt.Errorf("invalid database schema version %d", version)
 	}
-	migrations := []migration{migrateV1, migrateV2}
+	migrations := []migration{migrateV1, migrateV2, migrateV3}
 	for version < SchemaVersion {
 		if err := migrations[version](ctx, tx); err != nil {
 			return fmt.Errorf("migrate schema to version %d: %w", version+1, err)

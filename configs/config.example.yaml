@@ -10,6 +10,25 @@ dev: false
 # Ignored in production. This never changes the data home or API behavior.
 # dev_frontend: http://127.0.0.1:5173
 discovery_timeout: 1500ms
+# Bounded text/PDF/Office extraction and image normalization.
+attachments:
+  max_file_bytes: 83886080
+  # Logical charge = original bytes + prepared-content/metadata allowance.
+  max_conversation_bytes: 524288000
+  max_total_bytes: 2147483648
+  # Can be tightened (1ms–20s); extraction remains limited to two workers.
+  extraction_timeout: 20s
+  # PDF pages; Office Word break units, slides or worksheets (no layout rendering).
+  max_pages: 50
+  max_text_bytes: 131072
+  max_prompt_bytes: 131072
+  # Image admission can be tightened; normalization remains capped independently.
+  max_image_bytes: 8388608
+  max_image_pixels: 16777216
+# Explicit namespaced model overrides take precedence over discovery/heuristics.
+# vision_support:
+#   "my-local-server/my-vision-model": true
+#   "ollama/model-to-disable:latest": false
 # Unknown tool support is disabled. Optional per-model overrides take precedence
 # over capabilities reported by discovery; false explicitly disables support.
 # tool_support:
