@@ -70,6 +70,7 @@ test('M5 quota failures preserve drafts and accepted files; removal releases bot
   await page.getByRole('navigation', { name: 'Conversations' }).locator('button[title="quota/echo-a"]').click()
   await expect(input).toHaveValue('Keep this draft')
   await page.getByRole('button', { name: 'Remove attachment accepted.txt', exact: true }).click()
+  await expect(page.getByRole('listitem', { name: 'Attachment accepted.txt', exact: true })).toHaveCount(0)
   await picker.setInputFiles(file('replacement.txt'))
   await expect(page.getByRole('listitem', { name: 'Attachment replacement.txt', exact: true }).getByRole('status')).toHaveText('Ready')
   await input.press('Enter')
