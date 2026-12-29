@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: web
+
+      - name: Build the web app
+        run: npm run build
+        working-directory: web
+
+      - name: Run Go tests
+        run: go test ./...
+
+      # Playwright uses the installed Edge browser on Windows.
+      - name: Install Chromium
+        if: runner.os != 'Windows'
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+
+      - name: Run browser tests
+        run: npx playwright test chat.spec.js devmode.spec.js quota.spec.js
+        working-directory: web
